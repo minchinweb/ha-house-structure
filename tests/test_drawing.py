@@ -1416,7 +1416,7 @@ def test_sizes_and_r_values_are_labelled_on_their_own_layers():
     )
     svg = room_svg(elements, HOUSE, "kitchen")
     assert 'data-layer="dims"' in svg and 'data-layer="rvalues"' in svg
-    assert ">4 m wide<" in svg and ">3 m deep<" in svg and ">2.4 m high<" in svg
+    assert ">4 m wide<" in svg and ">3 m long<" in svg and ">2.4 m high<" in svg
     assert ">4 m x 2.4 m<" in svg  # the south wall's length and height
     assert ">RSI 3.50<" in svg
     assert "R not typed" not in svg
@@ -1470,7 +1470,7 @@ def test_a_worked_out_room_size_is_footnoted_c_and_a_default_ceiling_a():
     elements = _elements(_room("kitchen", width_m=4.0, floor_m2=12.0))
     svg = room_svg(elements, HOUSE, "kitchen")
     assert ">4 m wide</text>" in svg  # typed: no footnote
-    assert ">3 m deep<tspan" in svg and ">c</tspan>" in svg
+    assert ">3 m long<tspan" in svg and ">c</tspan>" in svg
     assert ">2.4 m high<tspan" in svg and ">a</tspan>" in svg
     assert "c: Worked out" in svg and "a: Size assumed" in svg
 
@@ -1478,9 +1478,50 @@ def test_a_worked_out_room_size_is_footnoted_c_and_a_default_ceiling_a():
 def test_a_typed_room_size_has_no_footnote():
     elements = _elements(_room("kitchen", width_m=4.0, depth_m=3.0, height_m=2.4))
     svg = room_svg(elements, HOUSE, "kitchen")
-    assert ">4 m wide</text>" in svg and ">3 m deep</text>" in svg
+    assert ">4 m wide</text>" in svg and ">3 m long</text>" in svg
     assert ">2.4 m high</text>" in svg
     assert "c: Worked out" not in svg and "a: Size assumed" not in svg
+
+
+def test_a_wing_is_dimensioned_and_a_side_worked_out_is_footnoted():
+    elements = _elements(
+        _room(
+            "living",
+            width_m=4.0,
+            depth_m=3.0,
+            height_m=2.4,
+            wing_width_m=2.0,
+            wing_floor_m2=6.0,  # its depth is worked out from this
+            wing_face="N",
+        ),
+    )
+    svg = room_svg(elements, HOUSE, "living")
+    assert ">2 m wide</text>" in svg  # typed: no footnote
+    assert ">3 m long<tspan" in svg and ">c</tspan>" in svg
+
+
+def test_a_plan_shows_no_heights():
+    elements = _elements(
+        _room("kitchen", width_m=4.0, depth_m=3.0),  # no ceiling height typed
+        _wall("s", "kitchen", "S"),
+        _window("win", "s", width_m=1.0, height_m=1.2),
+    )
+    plan = room_svg(elements, HOUSE, "kitchen", top_down=True)
+    assert ">4 m wide</text>" in plan and ">3 m long</text>" in plan
+    assert "high<" not in plan and "2.4 m" not in plan
+    assert ">4 m<" in plan  # the south wall's length, without its height
+    assert ">window 1 m<" in plan
+    assert "ceiling height assumed" not in plan
+    # the isometric view keeps them
+    iso = room_svg(elements, HOUSE, "kitchen")
+    assert "3 m long" in iso and "high" in iso and "ceiling height assumed" in iso
+
+
+def test_the_plan_heights_can_be_turned_back_on():
+    elements = _elements(_room("kitchen", width_m=4.0, depth_m=3.0, height_m=2.4))
+    with patch("custom_components.house_structure.drawing.PLAN_HEIGHTS", True):
+        plan = room_svg(elements, HOUSE, "kitchen", top_down=True)
+    assert ">2.4 m high</text>" in plan
 
 
 def test_a_room_shaped_to_fit_has_both_sides_footnoted_c():

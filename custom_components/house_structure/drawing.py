@@ -35,6 +35,7 @@ from dataclasses import dataclass, field, replace
 from html import escape
 import itertools
 import math
+import re
 import textwrap
 from typing import Any, NamedTuple
 
@@ -138,6 +139,9 @@ WORKED_NOTE = (
 # the positions layer (see ``_add_positions``): the origin, and a pin on each room
 # with a typed position
 ORIGIN_COLOUR, POSITION_COLOUR = "#333333", "#00796b"
+# whether a plan (``top_down``) shows heights: a room's ceiling height, and a
+# wall's or opening's height. Off: a plan shows the floor plan only.
+PLAN_HEIGHTS = False
 # the building outline, on the dimensions layer
 OUTLINE_COLOUR, OUTLINE_DASH = "#c62828", "8 4"
 FACE_ORDER = ("N", "E", "S", "W")  # far faces first, so the near ones overlay them
@@ -230,6 +234,9 @@ class Box:
     # the rooms measured into this one (see ``layout.Floor.reach``): each one's
     # area, and how far their sizes overlap
     reach: tuple[tuple[str, float], ...] = ()
+    # for each wing, which of its ``width`` and ``depth`` were typed (the others
+    # were worked out from its floor area)
+    wing_typed: tuple[frozenset[str], ...] = ()
 
 
 class Anchor(NamedTuple):
@@ -703,16 +710,16 @@ def _r_label(
     return Label(at, text, layer, "b" if r_si is None and text else "")
 
 
-def _room_dims(box: Box, unit: str) -> list[Label]:
-    """A room's width, depth and height, on its near edges: one worked out is
-    footnoted ``c``, a ceiling height assumed ``a``."""
+def _room_dims(box: Box, unit: str, heights: bool = True) -> list[Label]:
+    """A room's width, long and height, on its near edges: one worked out is
+    footnoted ``c``, a ceiling height assumed ``a``. No height without ``heights``."""
 
     def note(side: str) -> str:
         if side in box.typed:
             return ""
         return "a" if side == "height" and box.top_z is None else "c"
 
-    return [
+    labels = [
         Label(
             _on_face(box, "S", box.width / 2, 0.0),
             f"{format_size(box.width, unit)} wide",
@@ -721,17 +728,60 @@ def _room_dims(box: Box, unit: str) -> list[Label]:
         ),
         Label(
             _on_face(box, "E", box.depth / 2, 0.0),
-            f"{format_size(box.depth, unit)} deep",
+            f"{format_size(box.depth, unit)} long",
             "dims",
             note("depth"),
         ),
-        Label(
-            (box.x + box.width, box.y, box.z + box.height / 2),
-            f"{format_size(box.height, unit)} high",
-            "dims",
-            note("height"),
-        ),
     ]
+    if heights:
+        labels.append(
+            Label(
+                (box.x + box.width, box.y, box.z + box.height / 2),
+                f"{format_size(box.height, unit)} high",
+                "dims",
+                note("height"),
+            )
+        )
+    return labels
+
+
+def _wing_dims(box: Box, unit: str) -> list[Label]:
+    """Each wing's width and long, on its near edges, footnoted ``c`` where it was
+    worked out from the wing's floor area (see ``_room_dims``)."""
+    labels = []
+    for number, (wing, _, _) in enumerate(_wing_boxes(box)):
+        typed = (
+            box.wing_typed[number]
+            if number < len(box.wing_typed)
+            else frozenset({"width", "depth"})
+        )
+        labels.append(
+            Label(
+                _on_face(wing, "S", wing.width / 2, 0.0),
+                f"{format_size(wing.width, unit)} wide",
+                "dims",
+                "" if "width" in typed else "c",
+            )
+        )
+        labels.append(
+            Label(
+                _on_face(wing, "E", wing.depth / 2, 0.0),
+                f"{format_size(wing.depth, unit)} long",
+                "dims",
+                "" if "depth" in typed else "c",
+            )
+        )
+    return labels
+
+
+def _plan_note(note: str) -> str | None:
+    """A placing note as a plan shows it: the ceiling height taken out (see
+    ``PLAN_HEIGHTS``), or None when the note was only about the height."""
+    if PLAN_HEIGHTS:
+        return note
+    if ": ceiling height assumed " in note:
+        return None
+    return re.sub(r", ceiling [^,(]*", "", note)
 
 
 def _wall_labels(
@@ -742,14 +792,19 @@ def _wall_labels(
     end: float,
     unit: str,
     defaults: dict[str, float],
+    heights: bool = True,
 ) -> list[Label]:
-    """A wall's drawn length and height (upper part), and its R-value (lower part)."""
+    """A wall's drawn length and height (upper part, without ``heights``: its
+    length only), and its R-value (lower part)."""
     height = wall.height_m or box.height
     middle = (start + end) / 2
+    text = f"{format_size(end - start, unit)}"
+    if heights:
+        text += f" x {format_size(height, unit)}"
     return [
         Label(
             _on_face(box, face, middle, height * 0.75),
-            f"{format_size(end - start, unit)} x {format_size(height, unit)}",
+            text,
             "dims",
         ),
         _r_label(
@@ -762,18 +817,23 @@ def _wall_labels(
     ]
 
 
-def _opening_label(e: Element, unit: str) -> tuple[str, bool]:
+def _opening_label(e: Element, unit: str, heights: bool = True) -> tuple[str, bool]:
     """A door's or window's size, and a window's glazing and frame, and whether
-    its size was typed (one not typed is the drawing's assumed size, footnoted)."""
+    its size was typed (one not typed is the drawing's assumed size, footnoted).
+    Without ``heights``, its width only."""
     if e.kind == DOOR:
         width, height = _door_size(e)
         typed = e.width_m is not None and e.height_m is not None
-        text = f"door {format_size(width, unit)} x {format_size(height, unit)}"
+        text = f"door {format_size(width, unit)}"
+        if heights:
+            text += f" x {format_size(height, unit)}"
     else:
         width = e.glass_width_m or DEFAULT_GLASS[0]
         height = e.glass_height_m or DEFAULT_GLASS[1]
         typed = e.glass_width_m is not None and e.glass_height_m is not None
-        text = f"window {format_size(width, unit)} x {format_size(height, unit)}"
+        text = f"window {format_size(width, unit)}"
+        if heights:
+            text += f" x {format_size(height, unit)}"
         extras = [
             part
             for part in (
@@ -792,13 +852,14 @@ def _opening_labels(
     elements: list[Element],
     unit: str,
     defaults: dict[str, float],
+    show_heights: bool = True,
 ) -> list[Label]:
     """A label at the middle of each door or window (``openings`` in the order
     ``_openings`` drew them, with the elements they came from)."""
     labels = []
     for poly, e in zip(openings, elements, strict=True):
         middle = [sum(p[i] for p in poly.points) / len(poly.points) for i in range(3)]
-        text, typed = _opening_label(e, unit)
+        text, typed = _opening_label(e, unit, show_heights)
         labels.append(Label(tuple(middle), text, "dims", "" if typed else "a"))
         if e.kind == DOOR:  # an outside door's R-value, in its lower quarter
             heights = [p[2] for p in poly.points]
@@ -864,7 +925,9 @@ def _add_room(
     # an upper floor is see-through, so the room below shows through it
     floor_opacity = 0.7 if box.z > 0 else 1.0
     scene.polygons.append(Poly(_floor(box), FLOOR_FILL, FLOOR_LINE, floor_opacity))
-    scene.labels.extend(_room_dims(box, unit))
+    heights = PLAN_HEIGHTS or not scene.top_down
+    scene.labels.extend(_room_dims(box, unit, heights))
+    scene.labels.extend(_wing_dims(box, unit))
     wing_boxes = _wing_boxes(box)
     for number, (wing_box, _, wing_on) in enumerate(wing_boxes, start=1):
         scene.polygons.append(
@@ -958,10 +1021,10 @@ def _add_room(
             scene.polygons.extend(openings)
             if labelled:
                 scene.labels.extend(
-                    _opening_labels(openings, [*drs, *wins], unit, defaults)
+                    _opening_labels(openings, [*drs, *wins], unit, defaults, heights)
                 )
             scene.labels.extend(
-                _wall_labels(box, face, wall, start, end, unit, defaults)
+                _wall_labels(box, face, wall, start, end, unit, defaults, heights)
             )
         for item, start, end in shared:  # solid internals first, then their doors
             if item.kind == INTERNAL_WALL and not item.open_link:
@@ -1709,6 +1772,11 @@ def _fit_house(
                     top_z=high,
                     typed=box.typed - {"height"},  # from the floor heights
                 )
+        # each wing's width and depth as typed (the others, if any, were worked out)
+        sized = {
+            WINGS[0]: (room.wing_width_m, room.wing_depth_m),
+            WINGS[1]: (room.wing2_width_m, room.wing2_depth_m),
+        }
         wings = [
             (placed[area + suffix], winged[area + suffix][2])
             for suffix in WINGS
@@ -1725,6 +1793,17 @@ def _fit_house(
                 wings=tuple(
                     (w[0] - rect[0], w[1] - rect[1], w[2] - w[0], w[3] - w[1])
                     for w, _ in wings
+                ),
+                wing_typed=tuple(
+                    frozenset(
+                        side
+                        for side, value in zip(
+                            ("width", "depth"), sized[suffix], strict=True
+                        )
+                        if value
+                    )
+                    for suffix in WINGS
+                    if area + suffix in placed
                 ),
                 notes=(
                     *box.notes,
@@ -2801,7 +2880,10 @@ def room_svg(
         parts,
         rotation,
     )
-    scene.notes.extend(box.notes)
+    for note in box.notes:
+        shown = _plan_note(note) if top_down else note
+        if shown is not None:
+            scene.notes.append(shown)
     scene.notes.extend(door_notes)
     _add_links(scene, box, elements, where, neighbours(elements).get(area_id, []))
     missing = _dashed_faces(box, rotation, parts, inside, links)
@@ -3001,5 +3083,7 @@ def house_svg(
             " Floors drawn apart: one above the other up the page, the lowest "
             "at the bottom, so the runs between floors are not to scale."
         )
+    if top_down:
+        notes = [n for n in map(_plan_note, notes) if n is not None]
     scene.notes = [key, *notes, *scene.notes]
     return render(scene)
