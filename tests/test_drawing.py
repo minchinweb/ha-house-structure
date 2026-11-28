@@ -2131,3 +2131,21 @@ def test_stairs_to_a_room_on_their_own_floor_add_no_opening_to_fit():
     with patch.object(layout, "arrange", arrange):
         _place(elements, "m", {"hall": 0, "stairs": 0})
     assert sorted(fitted) == ["hall", "stairs"]
+
+
+def test_a_stairs_opening_is_drawn_among_the_rooms_not_over_them():
+    from custom_components.house_structure.drawing import WALL_FILL
+
+    elements = _elements(
+        _room("hall", width_m=4.0, depth_m=3.0, x_m=0.0, y_m=0.0, level_m=0.0),
+        _room("upstairs", width_m=5.0, depth_m=3.0, x_m=0.0, y_m=0.0, level_m=2.7),
+        _room("nursery", width_m=3.0, depth_m=3.0, x_m=5.0, y_m=0.0, level_m=2.7),
+        _room("study", width_m=2.0, depth_m=2.0, x_m=0.0, y_m=0.0, level_m=2.7),
+        _stairs("stairs", "upstairs", width_m=1.0, depth_m=2.0, x_m=4.0, y_m=0.0),
+        _wall("n-e", "nursery", "E"),
+        _wall("st-e", "study", "E"),
+    )
+    svg = house_svg(elements, HOUSE)
+    rooms = svg.split('<g data-layer="rooms">')[1].split("</g>")[0]
+    # the study is nearer the viewer than the stairs, so its walls come after it
+    assert rooms.index(OPENING_FILL) < rooms.rindex(WALL_FILL)

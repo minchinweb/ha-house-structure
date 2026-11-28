@@ -3042,9 +3042,21 @@ def house_svg(
     here = [(b, moved) for b, moved in zip(boxes, drawn, strict=True) if flight_here(b)]
     shape = _outline_at(_under_eaves(outline, elements, rotation), here, floors)
     _add_wall_fill(scene, layers, shape)
+    # stairs' openings on the floor above, where their flights come up to it: each
+    # is drawn in depth order with the rooms, so the rooms nearer the viewer cover it
+    openings = []
+    for box in boxes:
+        if box.top_z is not None and opening_here(box):
+            dx, dy = shifts.get(box.top_area or "", (0.0, 0.0))
+            top = replace(box, x=box.x + dx, y=box.y + dy, z=box.top_z)
+            poly = Poly(_floor(top), OPENING_FILL, OPENING_LINE, 1.0)
+            openings.append((_depth_key(top, view), poly))
+    openings.sort(key=lambda item: item[0])
     for box in sorted(drawn, key=lambda b: _depth_key(b, view)):
         if not flight_here(box):
             continue
+        while openings and openings[0][0] <= _depth_key(box, view):
+            scene.polygons.append(openings.pop(0)[1])
         inside, door_notes = _inside_parts(elements, parts, box.area, where)
         links = _link_stretches(elements, parts, box.area, where)
         beside = [b for b in boxes if floor_of.get(b.area) == floor_of.get(box.area)]
@@ -3062,12 +3074,8 @@ def house_svg(
             wing_inside=_wing_parts(parts, box.area, where),
         )
         notes.extend(door_notes)
-    # stairs' openings on the floor above, where their flights come up to it
-    for box in boxes:
-        if box.top_z is not None and opening_here(box):
-            dx, dy = shifts.get(box.top_area or "", (0.0, 0.0))
-            top = replace(box, x=box.x + dx, y=box.y + dy, z=box.top_z)
-            scene.polygons.append(Poly(_floor(top), OPENING_FILL, OPENING_LINE, 1.0))
+    for _, opening in openings:  # any past the rooms drawn: nearest the viewer
+        scene.polygons.append(opening)
     # the plenum goes with the floor it is on; each run's outlet with its own
     _add_runs(scene, boxes, elements, house, colours, shifts)
     _add_roofs(scene, drawn, elements, rotation, unit, defaults)
