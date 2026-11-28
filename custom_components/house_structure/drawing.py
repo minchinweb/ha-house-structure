@@ -131,6 +131,9 @@ INWARD = {"S": (0.0, 1.0), "N": (0.0, -1.0), "W": (1.0, 0.0), "E": (-1.0, 0.0)}
 ACROSS = 0.3  # m past a wall two rooms share: a point that says the way across it
 SIZE_NOTE = "a: Size assumed: no size typed, so the drawing uses its default size."
 DEFAULT_NOTE = "b: Manual J default R-value: none typed."  # its label is marked b
+# the key to a room's dimension letters, on the dimensions layer: W, L and H
+DIMS_KEY = "W = wide, L = long, H = high."
+DIMS_KEY_PLAN = "W = wide, L = long."  # a plan has no heights
 # a room's width, depth or height that was not typed, but found from what was
 WORKED_NOTE = (
     "c: Worked out, not typed: from the floor area or the floor heights, "
@@ -194,13 +197,18 @@ class Label(NamedTuple):
 
     ``note`` is the letter of a footnote (see ``SIZE_NOTE``, ``DEFAULT_NOTE``,
     ``WORKED_NOTE``),
-    drawn small after the text.
+    drawn small after the text. ``fit`` is the corners of the area the text
+    must fit across: a long text is wrapped to that width (none: one line).
+    ``slide`` is the wall the label is on, from one end to the other.
     """
 
     point: Point
     text: str
     layer: str = "dims"
     note: str = ""
+    fit: tuple[Point, ...] = ()
+    # a wall's stretch (its two ends): the label may slide along it to clear the others
+    slide: tuple[Point, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -722,13 +730,13 @@ def _room_dims(box: Box, unit: str, heights: bool = True) -> list[Label]:
     labels = [
         Label(
             _on_face(box, "S", box.width / 2, 0.0),
-            f"{format_size(box.width, unit)} wide",
+            f"{format_size(box.width, unit)} W",
             "dims",
             note("width"),
         ),
         Label(
             _on_face(box, "E", box.depth / 2, 0.0),
-            f"{format_size(box.depth, unit)} long",
+            f"{format_size(box.depth, unit)} L",
             "dims",
             note("depth"),
         ),
@@ -737,7 +745,7 @@ def _room_dims(box: Box, unit: str, heights: bool = True) -> list[Label]:
         labels.append(
             Label(
                 (box.x + box.width, box.y, box.z + box.height / 2),
-                f"{format_size(box.height, unit)} high",
+                f"{format_size(box.height, unit)} H",
                 "dims",
                 note("height"),
             )
@@ -758,7 +766,7 @@ def _wing_dims(box: Box, unit: str) -> list[Label]:
         labels.append(
             Label(
                 _on_face(wing, "S", wing.width / 2, 0.0),
-                f"{format_size(wing.width, unit)} wide",
+                f"{format_size(wing.width, unit)} W",
                 "dims",
                 "" if "width" in typed else "c",
             )
@@ -766,7 +774,7 @@ def _wing_dims(box: Box, unit: str) -> list[Label]:
         labels.append(
             Label(
                 _on_face(wing, "E", wing.depth / 2, 0.0),
-                f"{format_size(wing.depth, unit)} long",
+                f"{format_size(wing.depth, unit)} L",
                 "dims",
                 "" if "depth" in typed else "c",
             )
@@ -801,7 +809,7 @@ def _wall_labels(
     text = f"{format_size(end - start, unit)}"
     if heights:
         text += f" x {format_size(height, unit)}"
-    return [
+    labels = [
         Label(
             _on_face(box, face, middle, height * 0.75),
             text,
@@ -815,6 +823,12 @@ def _wall_labels(
             "rvalues",
         ),
     ]
+    # both can slide along the wall, to clear the labels of others
+    slide = (
+        _on_face(box, face, start, height / 2),
+        _on_face(box, face, end, height / 2),
+    )
+    return [label._replace(slide=slide) for label in labels]
 
 
 def _opening_label(e: Element, unit: str, heights: bool = True) -> tuple[str, bool]:
@@ -926,6 +940,9 @@ def _add_room(
     floor_opacity = 0.7 if box.z > 0 else 1.0
     scene.polygons.append(Poly(_floor(box), FLOOR_FILL, FLOOR_LINE, floor_opacity))
     heights = PLAN_HEIGHTS or not scene.top_down
+    key = DIMS_KEY if heights else DIMS_KEY_PLAN
+    if key not in scene.notes:  # the letters on the drawing are explained once
+        scene.notes.append(key)
     scene.labels.extend(_room_dims(box, unit, heights))
     scene.labels.extend(_wing_dims(box, unit))
     wing_boxes = _wing_boxes(box)
@@ -1020,8 +1037,15 @@ def _add_room(
             openings = _openings(box, face, wins, drs, start, end)
             scene.polygons.extend(openings)
             if labelled:
+                slide = (
+                    _on_face(box, face, start, box.height / 2),
+                    _on_face(box, face, end, box.height / 2),
+                )
                 scene.labels.extend(
-                    _opening_labels(openings, [*drs, *wins], unit, defaults, heights)
+                    label._replace(slide=slide)
+                    for label in _opening_labels(
+                        openings, [*drs, *wins], unit, defaults, heights
+                    )
                 )
             scene.labels.extend(
                 _wall_labels(box, face, wall, start, end, unit, defaults, heights)
@@ -2311,23 +2335,102 @@ def _around(x: float, y: float, radius: float) -> Rect:
     return (x - radius, x + radius, y - radius, y + radius)
 
 
-def _text_box(x: float, y: float, text: str, note: str, size: float) -> Rect:
-    """About where a label's text is on the page, centred on (x, y): the text
-    at ``0.62`` of its size a character (a bold sans-serif), its footnote smaller."""
-    width = 0.62 * size * (len(text) + 0.7 * len(note))
-    return (x - width / 2, x + width / 2, y - 0.8 * size, y + 0.2 * size)
+LINE_HEIGHT = 1.15  # lines of a wrapped label, in text sizes
+MIN_WRAP = 6  # the fewest characters a wrapped label's line may take
 
 
-def _clear_shift(box: Rect, taken: list[Rect], step: float) -> float:
-    """How far to move a label up or down (px) to clear what is ``taken``: the
-    least move, nearest first, that overlaps nothing; no move if none does."""
-    for n in range(MOVES + 1):
-        for sign in (1,) if n == 0 else (1, -1):
-            shift = sign * n * step
-            moved = (box[0], box[1], box[2] + shift, box[3] + shift)
-            if not any(_meet(moved, other) for other in taken):
-                return shift
-    return 0.0
+def _label_lines(label: Label, on_page, scale: float, size: float) -> list[str]:
+    """The lines of a label's text: wrapped to the width of its ``fit`` area on the
+    page (at ``scale``), else one line. A word too long for a line stays whole."""
+    if not label.fit:
+        return [label.text]
+    xs = [on_page(p)[0] for p in label.fit]
+    per = max(MIN_WRAP, int((max(xs) - min(xs)) * scale / (0.62 * size)))
+    return textwrap.wrap(label.text, per, break_long_words=False) or [label.text]
+
+
+def _text_box(
+    x: float, y: float, lines: str | list[str], note: str, size: float
+) -> Rect:
+    """About where a label's text is on the page, its lines centred on (x, y): the
+    text at ``0.62`` of its size a character (a bold sans-serif), its footnote smaller.
+    The first line's baseline is ``_first_baseline`` above ``y``, for many lines."""
+    if isinstance(lines, str):
+        lines = [lines]
+    width = 0.62 * size * (max(len(t) for t in lines) + 0.7 * len(note))
+    top = _first_baseline(y, len(lines), size) - 0.8 * size
+    bottom = top + 0.8 * size + (len(lines) - 1) * LINE_HEIGHT * size + 0.2 * size
+    return (x - width / 2, x + width / 2, top, bottom)
+
+
+def _first_baseline(y: float, count: int, size: float) -> float:
+    """The baseline of a label's first line, so its ``count`` lines are centred on y."""
+    return y - (count - 1) * LINE_HEIGHT * size / 2
+
+
+# a label pushed further than this (text sizes) from its anchor gets a leader line
+LEADER_AT = 2.0
+# the labels' order of placement: the fewest moves first, room names last
+PLACE_ORDER = {"dims": 0, "rvalues": 0, "roofvalues": 0, "runs": 1, "names": 3}
+PLACE_ORDER_DEFAULT = 1
+# the eight directions a label can be moved in, unit length, up first
+DIRECTIONS = (
+    (0.0, -1.0),
+    (0.0, 1.0),
+    (-1.0, 0.0),
+    (1.0, 0.0),
+    (-0.7071, -0.7071),
+    (0.7071, -0.7071),
+    (-0.7071, 0.7071),
+    (0.7071, 0.7071),
+)
+RING_STEPS = 4  # how many rings of moves a label tries, each a text size further
+
+
+def _spots(size: float, slide: tuple | None) -> list[tuple[float, float]]:
+    """The moves (px, from the anchor) a label tries, nearest first. On a wall
+    (``slide``, its two ends on the page) they run along the wall, a little
+    off it; otherwise they are rings of the eight directions."""
+    if slide:
+        (x0, y0), (x1, y1) = slide
+        length = math.hypot(x1 - x0, y1 - y0)
+        if length > 1e-6:
+            ux, uy = (x1 - x0) / length, (y1 - y0) / length
+            nx, ny = -uy, ux
+            half = length / 2 + size  # to the wall's ends, and a little past
+            step = 0.9 * size
+            moves = []
+            for k in range(int(half / step) + 1):
+                for t in {0.0} if k == 0 else {k * step, -k * step}:
+                    for perp in (0.0, -0.6 * size, 0.6 * size):
+                        cost = math.hypot(t, 2 * perp)
+                        moves.append((cost, t * ux + perp * nx, t * uy + perp * ny))
+            moves.sort(key=lambda m: m[0])
+            return [(dx, dy) for _, dx, dy in moves]
+    out = [(0.0, 0.0)]
+    for k in range(1, RING_STEPS + 1):
+        for ux, uy in DIRECTIONS:
+            out.append((ux * k * 0.9 * size, uy * k * 0.9 * size))
+    return out
+
+
+def _find_spot(
+    x: float,
+    y: float,
+    lines: list[str],
+    note: str,
+    size: float,
+    taken: list[Rect],
+    slide: tuple | None = None,
+) -> tuple[float, float, Rect] | None:
+    """Where a label goes, as its move from (x, y) and its box: the first move
+    (see ``_spots``) whose box overlaps nothing in ``taken``. None when no move
+    is clear: the label is left out rather than drawn over others."""
+    for dx, dy in _spots(size, slide):
+        box = _text_box(x + dx, y + dy, lines, note, size)
+        if not any(_meet(box, other) for other in taken):
+            return dx, dy, box
+    return None
 
 
 def _meet(a: Rect, b: Rect) -> bool:
@@ -2386,9 +2489,8 @@ def render(scene: Scene, width: int = 900) -> str:
                 continue
             px, py = on_page(label.point)
             x, y = (px - left) * scale, (py - top) * scale
-            box_l, box_r, box_t, box_b = _text_box(
-                x, y, label.text, label.note, text_size
-            )
+            lines = _label_lines(label, on_page, scale, text_size)
+            box_l, box_r, box_t, box_b = _text_box(x, y, lines, label.note, text_size)
             out[0] = max(out[0], -box_l)
             out[1] = max(out[1], -box_t)
             out[2] = max(out[2], box_r - span_x * scale)
@@ -2428,24 +2530,59 @@ def render(scene: Scene, width: int = 900) -> str:
             f"<title>{escape(dot.label, quote=False)}</title></circle>"
         )
     size = 11 * scene.text_scale
-    for label in scene.labels:
+
+    def to_px(point: Point) -> tuple[float, float]:
+        x, y = (float(v) for v in at(point).split(","))
+        return x, y
+
+    # the labels in their order of placement (see ``PLACE_ORDER``): each takes the
+    # nearest clear spot, a leader line if it is pushed far, or is left out
+    order = sorted(
+        range(len(scene.labels)),
+        key=lambda i: (PLACE_ORDER.get(scene.labels[i].layer, PLACE_ORDER_DEFAULT), i),
+    )
+    for i in order:
+        label = scene.labels[i]
         if not label.text:
             continue
-        x, y = (float(v) for v in at(label.point).split(","))
-        box = _text_box(x, y, label.text, label.note, size)
-        shift = _clear_shift(box, taken, size * LABEL_STEP)
-        taken.append((box[0], box[1], box[2] + shift, box[3] + shift))
+        x, y = to_px(label.point)
+        lines = _label_lines(label, on_page, scale, size)
+        slide = tuple(to_px(p) for p in label.slide) if label.slide else None
+        found = _find_spot(x, y, lines, label.note, size, taken, slide)
+        if found is None:
+            continue
+        dx, dy, box = found
+        taken.append(box)
+        if math.hypot(dx, dy) > LEADER_AT * size:
+            # from the anchor to the nearest corner or edge of the moved label
+            near_x = min(max(x, box[0]), box[1])
+            near_y = min(max(y, box[2]), box[3])
+            layers.setdefault(label.layer, []).append(
+                f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{near_x:.1f}" '
+                f'y2="{near_y:.1f}" stroke="#666666" stroke-width="0.8"/>'
+            )
         note = (
             f'<tspan baseline-shift="super" font-size="70%">{label.note}</tspan>'
             if label.note
             else ""
         )
+        cx, cy = x + dx, y + dy
+        first = _first_baseline(cy, len(lines), size)
+        if len(lines) == 1:
+            spans = f"{escape(lines[0], quote=False)}{note}"
+        else:
+            spans = "".join(
+                f'<tspan x="{cx:.1f}" dy="{0 if j == 0 else LINE_HEIGHT * size:.1f}">'
+                f"{escape(line, quote=False)}"
+                f"{note if j == len(lines) - 1 else ''}</tspan>"
+                for j, line in enumerate(lines)
+            )
         layers.setdefault(label.layer, []).append(
-            f'<text x="{x:.1f}" y="{y + shift:.1f}" fill="#222222" '
+            f'<text x="{cx:.1f}" y="{first:.1f}" fill="#222222" '
             f'font-size="{size:g}" font-weight="600" '
             'text-anchor="middle" stroke="#ffffff" '
             f'stroke-width="{3 * scene.text_scale:g}" '
-            f'paint-order="stroke">{escape(label.text, quote=False)}{note}</text>'
+            f'paint-order="stroke">{spans}</text>'
         )
     out = [
         f'<g data-layer="{name}">{"".join(items)}</g>'
@@ -2565,7 +2702,7 @@ def _add_connections(
             )
     for box in first.values():
         floor = (box.x + box.width / 2, box.y + box.depth / 2, box.z)
-        scene.labels.append(Label(floor, box.title, "names"))
+        scene.labels.append(Label(floor, box.title, "names", fit=tuple(_floor(box))))
 
 
 def _position_text(x: float, y: float, unit: str) -> str:

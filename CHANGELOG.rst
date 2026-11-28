@@ -3,6 +3,7 @@ Changelog
 
 .. release:: unreleased
 
+  - :feature:`-` **Labels are placed clear of each other**: each label takes the nearest clear spot, wall labels slide along their wall, a label pushed far gets a leader line, and one with no clear spot is left out. Room dimensions are **W**, **L** and **H** (wide, long, high), explained by a key under the drawing.
   - :feature:`-` **Dimensions say long, and cover wings**: a room's depth is labelled **long** (the form's field is **Long**), and each L-shaped room's wing is dimensioned too, its width and long. A **Plan** drops the heights (a room's ceiling height, and a wall's or opening's); ``PLAN_HEIGHTS`` in ``drawing.py`` brings them back.
   - :feature:`-` **Isometric or Plan**: the House tab's **From above** toggle is two choices in the View group, **Isometric** (the view from a corner, as before) and **Plan** (drawn from straight above, what From above did when on). Clicking Plan keeps it on; Isometric turns it off.
   - :feature:`-` **A sheet can clear a value**: a cell of only ``-`` clears it, such as a room's ``x`` and ``y`` (so it is fitted to the others again) or its ``wing_face`` (the wing goes, with its sizes); in a ``beside``, ``open`` or ``above`` list it takes out every room listed, from both rooms as ``-Room`` does. Before, a value could only be cleared on the part's form.

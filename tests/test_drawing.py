@@ -37,8 +37,8 @@ from custom_components.house_structure.drawing import (
     _add_positions,
     _add_wall_fill,
     _box,
-    _clear_shift,
     _door_size,
+    _find_spot,
     _floor_index,
     _floor_shifts,
     _footprint,
@@ -51,6 +51,7 @@ from custom_components.house_structure.drawing import (
     _place,
     _ridges,
     _shared_face,
+    _text_box,
     _top_down_shifts,
     _touching,
     _under_eaves,
@@ -1416,7 +1417,7 @@ def test_sizes_and_r_values_are_labelled_on_their_own_layers():
     )
     svg = room_svg(elements, HOUSE, "kitchen")
     assert 'data-layer="dims"' in svg and 'data-layer="rvalues"' in svg
-    assert ">4 m wide<" in svg and ">3 m long<" in svg and ">2.4 m high<" in svg
+    assert ">4 m W<" in svg and ">3 m L<" in svg and ">2.4 m H<" in svg
     assert ">4 m x 2.4 m<" in svg  # the south wall's length and height
     assert ">RSI 3.50<" in svg
     assert "R not typed" not in svg
@@ -1469,17 +1470,17 @@ def test_a_worked_out_room_size_is_footnoted_c_and_a_default_ceiling_a():
     # width typed, depth from the floor area, no ceiling height
     elements = _elements(_room("kitchen", width_m=4.0, floor_m2=12.0))
     svg = room_svg(elements, HOUSE, "kitchen")
-    assert ">4 m wide</text>" in svg  # typed: no footnote
-    assert ">3 m long<tspan" in svg and ">c</tspan>" in svg
-    assert ">2.4 m high<tspan" in svg and ">a</tspan>" in svg
+    assert ">4 m W</text>" in svg  # typed: no footnote
+    assert ">3 m L<tspan" in svg and ">c</tspan>" in svg
+    assert ">2.4 m H<tspan" in svg and ">a</tspan>" in svg
     assert "c: Worked out" in svg and "a: Size assumed" in svg
 
 
 def test_a_typed_room_size_has_no_footnote():
     elements = _elements(_room("kitchen", width_m=4.0, depth_m=3.0, height_m=2.4))
     svg = room_svg(elements, HOUSE, "kitchen")
-    assert ">4 m wide</text>" in svg and ">3 m long</text>" in svg
-    assert ">2.4 m high</text>" in svg
+    assert ">4 m W</text>" in svg and ">3 m L</text>" in svg
+    assert ">2.4 m H</text>" in svg
     assert "c: Worked out" not in svg and "a: Size assumed" not in svg
 
 
@@ -1496,8 +1497,8 @@ def test_a_wing_is_dimensioned_and_a_side_worked_out_is_footnoted():
         ),
     )
     svg = room_svg(elements, HOUSE, "living")
-    assert ">2 m wide</text>" in svg  # typed: no footnote
-    assert ">3 m long<tspan" in svg and ">c</tspan>" in svg
+    assert ">2 m W</text>" in svg  # typed: no footnote
+    assert ">3 m L<tspan" in svg and ">c</tspan>" in svg
 
 
 def test_a_plan_shows_no_heights():
@@ -1507,21 +1508,23 @@ def test_a_plan_shows_no_heights():
         _window("win", "s", width_m=1.0, height_m=1.2),
     )
     plan = room_svg(elements, HOUSE, "kitchen", top_down=True)
-    assert ">4 m wide</text>" in plan and ">3 m long</text>" in plan
-    assert "high<" not in plan and "2.4 m" not in plan
+    assert ">4 m W</text>" in plan and ">3 m L</text>" in plan
+    assert " H<" not in plan and "2.4 m" not in plan
     assert ">4 m<" in plan  # the south wall's length, without its height
     assert ">window 1 m<" in plan
     assert "ceiling height assumed" not in plan
-    # the isometric view keeps them
+    assert "W = wide, L = long." in plan and "H = high" not in plan
+    # the isometric view keeps them, and its key
     iso = room_svg(elements, HOUSE, "kitchen")
-    assert "3 m long" in iso and "high" in iso and "ceiling height assumed" in iso
+    assert "3 m L" in iso and "2.4 m H" in iso and "ceiling height assumed" in iso
+    assert "W = wide, L = long, H = high." in iso
 
 
 def test_the_plan_heights_can_be_turned_back_on():
     elements = _elements(_room("kitchen", width_m=4.0, depth_m=3.0, height_m=2.4))
     with patch("custom_components.house_structure.drawing.PLAN_HEIGHTS", True):
         plan = room_svg(elements, HOUSE, "kitchen", top_down=True)
-    assert ">2.4 m high</text>" in plan
+    assert ">2.4 m H</text>" in plan
 
 
 def test_a_room_shaped_to_fit_has_both_sides_footnoted_c():
@@ -1558,15 +1561,21 @@ def test_a_position_west_or_south_of_the_origin_says_so():
     assert ">2 m W, 1 m S<" in _positions(house_svg(elements, HOUSE))
 
 
-def test_a_label_moves_to_the_nearest_clear_spot():
-    box = (0.0, 40.0, 0.0, 10.0)
-    below = (0.0, 40.0, 10.0, 20.0)  # touching the box's bottom, so clear
-    blocked = (0.0, 40.0, -5.0, 15.0)  # overlaps the box, above and below
-    assert _clear_shift(box, [], 10.0) == 0.0
-    assert _clear_shift(box, [blocked], 10.0) == pytest.approx(20.0)  # the nearest
-    everywhere = (0.0, 40.0, -1000.0, 1000.0)  # nothing clear: left where it is
-    assert _clear_shift(box, [everywhere], 10.0) == 0.0
-    assert _meet(box, below) is False
+def test_a_label_takes_the_nearest_clear_spot():
+    blocker = _text_box(100.0, 100.0, "Hall", "", 10.0)  # over the anchor
+    assert _find_spot(100.0, 100.0, ["Hall"], "", 10.0, [])[:2] == (0.0, 0.0)
+    dx, dy, box = _find_spot(100.0, 100.0, ["Hall"], "", 10.0, [blocker])
+    assert (dx, dy) != (0.0, 0.0) and not _meet(box, blocker)
+    everywhere = (-1e6, 1e6, -1e6, 1e6)  # nothing clear: the label is left out
+    assert _find_spot(100.0, 100.0, ["Hall"], "", 10.0, [everywhere]) is None
+
+
+def test_a_wall_label_slides_along_its_wall_and_stays_on_it():
+    blocker = _text_box(100.0, 100.0, "4 m", "", 10.0)
+    wall = ((0.0, 100.0), (200.0, 100.0))  # a horizontal wall through the anchor
+    dx, dy, box = _find_spot(100.0, 100.0, ["4 m"], "", 10.0, [blocker], wall)
+    assert dy == pytest.approx(0.0) and abs(dx) > 0.0  # along it, not off it
+    assert not _meet(box, blocker)
 
 
 def test_r_values_are_in_the_house_unit():
@@ -2149,3 +2158,43 @@ def test_a_stairs_opening_is_drawn_among_the_rooms_not_over_them():
     rooms = svg.split('<g data-layer="rooms">')[1].split("</g>")[0]
     # the study is nearer the viewer than the stairs, so its walls come after it
     assert rooms.index(OPENING_FILL) < rooms.rindex(WALL_FILL)
+
+
+def test_a_long_room_name_wraps_to_the_width_of_its_floor():
+    from custom_components.house_structure.drawing import render
+
+    floor = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 0.0)]
+    scene = Scene()
+    scene.polygons.append(
+        Poly(
+            [(0.0, 0.0, 0.0), (10.0, 0.0, 0.0), (10.0, 10.0, 0.0), (0.0, 10.0, 0.0)],
+            "#ffffff",
+            "#000000",
+            1.0,
+        )
+    )
+    scene.labels.append(
+        Label((5.0, 5.0, 0.0), "Primary bedroom suite", "names", fit=tuple(floor))
+    )
+    svg = render(scene)
+    assert "Primary bedroom suite" not in svg
+    assert ">Primary</tspan>" in svg and ">suite</tspan>" in svg
+
+
+def test_a_label_pushed_far_gets_a_leader_line():
+    from custom_components.house_structure.drawing import render
+
+    scene = Scene()
+    scene.polygons.append(
+        Poly(
+            [(0.0, 0.0, 0.0), (10.0, 0.0, 0.0), (10.0, 10.0, 0.0), (0.0, 10.0, 0.0)],
+            "#ffffff",
+            "#000000",
+            1.0,
+        )
+    )
+    for n in range(12):  # twelve labels on one point: the outer ones are moved far
+        scene.labels.append(Label((5.0, 5.0, 0.0), f"L{n}", "dims"))
+    svg = render(scene)
+    assert 'stroke="#666666"' in svg  # a leader line for a label moved far
+    assert svg.count("<text") == 12  # each label placed: none needed to be dropped
