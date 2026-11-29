@@ -244,6 +244,23 @@ def _room_floor(data: dict) -> float | None:
     return width * depth + wings
 
 
+def _wall_area(data: dict, face: str, room: dict | None) -> float | None:
+    """A wall's area, m²: its length times its height, each as typed or from its
+    room. A north or south wall runs along the room's width, an east or west one
+    along its depth; the height is the room's when the wall gives none."""
+    length = _optional(data.get("length_m"))
+    height = _optional(data.get("height_m"))
+    if room is not None:
+        along = "width_m" if face in ("N", "S") else "depth_m"
+        if length is None:
+            length = _optional(room.get(along))
+        if height is None:
+            height = _optional(room.get("height_m"))
+    if length is None or height is None:
+        return None
+    return length * height
+
+
 def _area(data: dict, width: str, height: str) -> float | None:
     a, b = data.get(width), data.get(height)
     if a is None or b is None:
@@ -317,10 +334,13 @@ def build(house: dict, raws: list[Raw]) -> tuple[dict[str, Element], list[str]]:
     problems: list[str] = []
     rooms: set[str] = set()
     room_floors: dict[str, float] = {}
+    room_data: dict[str, dict] = {}
     for raw in raws:
         floor = _room_floor(raw.data) if raw.kind == ROOM else None
         if floor is not None:
             room_floors[raw.data.get("area_id")] = floor
+        if raw.kind == ROOM:
+            room_data[raw.data.get("area_id")] = raw.data
     for raw in raws:
         d = raw.data
         if raw.kind == ROOM:
@@ -384,17 +404,18 @@ def build(house: dict, raws: list[Raw]) -> tuple[dict[str, Element], list[str]]:
                 at_z_m=_optional(d.get("at_z_m")),
             )
         elif raw.kind == WALL:
+            face = grid_face(d, house)
             elements[raw.id] = Element(
                 raw.id,
                 WALL,
                 raw.title,
                 d.get("area_id"),
                 plane=_plane(d, house, 90.0),
-                size_m2=_area(d, "length_m", "height_m"),
+                size_m2=_wall_area(d, face, room_data.get(d.get("area_id"))),
                 r_value_si=_optional(d.get("r_value_si")),
                 length_m=_optional(d.get("length_m")),
                 height_m=_optional(d.get("height_m")),
-                face=grid_face(d, house),
+                face=face,
             )
         elif raw.kind == ROOF:
             areas = roof_areas(d)
