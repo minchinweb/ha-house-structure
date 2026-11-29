@@ -916,7 +916,7 @@
     },
     "missing_floor": {
       "title": "A room has no floor area",
-      "description": "The room {part} needs its floor area: {needed_by} uses it. Edit the room in the integration."
+      "description": "The room {part} {room} needs its floor area: {needed_by} uses it. Give its width and depth (and any wings), or its floor area: edit the room in the integration."
     }
   }
 }

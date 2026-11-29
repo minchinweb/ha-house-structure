@@ -224,6 +224,26 @@ def _optional(value) -> float | None:
     return None if value in (None, "") else float(value)
 
 
+def _room_floor(data: dict) -> float | None:
+    """A room's floor area, m²: as typed, or worked out from its width and depth
+    (its main rectangle) plus its wings, each as typed or from its own sizes."""
+    floor = _optional(data.get("floor_m2"))
+    if floor is not None:
+        return floor
+    width, depth = _optional(data.get("width_m")), _optional(data.get("depth_m"))
+    if not (width and depth):
+        return None
+    wings = 0.0
+    for wing in ("wing", "wing2"):
+        area = _optional(data.get(f"{wing}_floor_m2"))
+        if area is None:
+            wing_width = _optional(data.get(f"{wing}_width_m"))
+            wing_depth = _optional(data.get(f"{wing}_depth_m"))
+            area = wing_width * wing_depth if wing_width and wing_depth else 0.0
+        wings += area
+    return width * depth + wings
+
+
 def _area(data: dict, width: str, height: str) -> float | None:
     a, b = data.get(width), data.get(height)
     if a is None or b is None:
@@ -296,11 +316,11 @@ def build(house: dict, raws: list[Raw]) -> tuple[dict[str, Element], list[str]]:
     elements: dict[str, Element] = {}
     problems: list[str] = []
     rooms: set[str] = set()
-    room_floors = {
-        raw.data.get("area_id"): float(raw.data["floor_m2"])
-        for raw in raws
-        if raw.kind == ROOM and raw.data.get("floor_m2") is not None
-    }
+    room_floors: dict[str, float] = {}
+    for raw in raws:
+        floor = _room_floor(raw.data) if raw.kind == ROOM else None
+        if floor is not None:
+            room_floors[raw.data.get("area_id")] = floor
     for raw in raws:
         d = raw.data
         if raw.kind == ROOM:
@@ -309,7 +329,7 @@ def build(house: dict, raws: list[Raw]) -> tuple[dict[str, Element], list[str]]:
                 problems.append(f"{raw.title}: its area already has a room")
                 continue
             rooms.add(area)
-            floor, height = d.get("floor_m2"), d.get("height_m")
+            floor, height = _room_floor(d), d.get("height_m")
             volume = d.get("volume_m3")
             if volume is None and floor is not None and height is not None:
                 volume = float(floor) * float(height)

@@ -19,8 +19,8 @@ its heat loss, for instance. Such an integration says what it needs in
 
 It removes its entry, and fires the event again, when it unloads. The needs
 are the keys of ``NEEDS_KEYS``. Each repair names the integrations that need
-the number, links to the part's device, and for a wall or roof names its room
-(linked to the area). The repairs are kept in step with the parts and the
+the number, links to the part's device, and names its area (linked to the area:
+a room's, or a wall's or roof's room). The repairs are kept in step with the parts and the
 needs: a fixed one goes away when either next changes.
 """
 
@@ -104,8 +104,9 @@ def _placeholders(
         area = areas.async_get_area(area_id)
         if area is not None:
             names.append(_link(area.name, f"/config/areas/area/{area.id}"))
-    # a wall or roof names its room(s); the empty phrase reads cleanly without one
-    room = f"in {' and '.join(names)}" if names and element.kind != ROOM else ""
+    # a room, wall or roof names its area(s), which tells apart rooms called "Room"; the
+    # empty phrase reads cleanly without one
+    room = f"in {' and '.join(names)}" if names else ""
     return {"part": part, "room": room, "needed_by": who}
 
 
