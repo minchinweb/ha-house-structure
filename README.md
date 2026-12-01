@@ -21,6 +21,7 @@ It also adds the **Thermal Lab** page to the sidebar. House Structure's own
 tab there, **House**, draws the house; other integrations add their own tabs
 to the same page.
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=minchinweb&repository=ha-house-structure&category=integration)
@@ -43,6 +44,7 @@ instead (download it, then restart Home Assistant). Without either, copy
 folder and restart. Until that restart Home Assistant doesn't know House Structure is
 there, and the **Add integration** link says it "does not support
 configuration via the UI".
+<!-- ha-marketplace:exclude-end -->
 
 It needs Home Assistant 2025.3 or later. By default it fetches the sun and sky
 light every 15 minutes from [Open-Meteo](https://open-meteo.com/) for the home
