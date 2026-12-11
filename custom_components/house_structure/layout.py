@@ -1912,6 +1912,7 @@ def arrange(
     grid: float | None = None,
     mirror: list[tuple[str, ...]] | None = None,
     wall: float = 0.0,
+    walls: dict[str, float] | None = None,
 ) -> dict[str, Rect]:
     """Fit every floor, and the floors over each other.
 
@@ -1941,14 +1942,23 @@ def arrange(
             measured inside, so two rooms side by side are a wall apart: each
             is fitted half a wall bigger all round (a wing, which has no wall
             against its room, only along it), and comes back its own size.
+        walls: A wall thickness for the rooms that have their own (by key),
+            instead of ``wall``: each room is fitted half of its own bigger,
+            so two rooms are the two halves apart (a typed wall's thickness,
+            when both rooms have it).
 
     Returns:
         Every room's rectangle by its key, the already placed rooms included.
     """
-    half = wall / 2 if wall > 0 else 0.0
+    own_walls = walls or {}
+
+    def thick(key: str) -> float:
+        return max(own_walls.get(key, wall), 0.0)
+
+    grow = wall > 0 or bool(own_walls)  # whether any wall is to be fitted
     sizes = {r.key: r.size for floor in floors for r in floor.rooms if r.size}
     near: dict[str, int] = {}  # each wing's side against its room
-    if half:
+    if grow:
         for floor in floors:
             # a wing's face against its room (or its room's other wing)
             faces = {
@@ -1960,12 +1970,18 @@ def arrange(
                 and floor.wings[b] in (a, floor.wings.get(a))
             }
             near.update({k: _OPPOSITE[FACE_INDEX[f]] for k, f in faces.items()})
-            floor.rooms = [_grown_room(r, wall, faces.get(r.key)) for r in floor.rooms]
+            floor.rooms = [
+                _grown_room(r, thick(r.key), faces.get(r.key)) for r in floor.rooms
+            ]
             floor.fixed = {
-                k: _grown(r, half, near.get(k)) for k, r in floor.fixed.items()
+                k: _grown(r, thick(k) / 2, near.get(k)) for k, r in floor.fixed.items()
             }
             # rooms measured into each other have no wall between where they do
-            floor.reach = {k: far + wall for k, far in floor.reach.items() if far > 0}
+            floor.reach = {
+                k: far + (thick(k[0]) + thick(k[1])) / 2
+                for k, far in floor.reach.items()
+                if far > 0
+            }
     group_of: dict[str, tuple[str, ...]] = {}
     for group in mirror or ():
         for key in group:
@@ -1996,7 +2012,7 @@ def arrange(
     under: Rect | None = None  # round its rooms with no roof: see ``Floor.under``
     live = [i for i, floor in enumerate(floors) if floor.rooms]
     if not live:  # every room is placed already
-        return {k: _grown(r, -half, near.get(k)) for k, r in placed.items()}
+        return {k: _grown(r, -thick(k) / 2, near.get(k)) for k, r in placed.items()}
 
     def not_sunk(floor: Floor, rects: dict[str, Rect]) -> list[Rect]:
         sunk = floor.sunk | {w for w, room in floor.wings.items() if room in floor.sunk}
@@ -2063,12 +2079,12 @@ def arrange(
                 max(r[2] for r in bare),
                 max(r[3] for r in bare),
             )
-    if half:  # each room back to its own size
+    if grow:  # each room back to its own size
         for key, rect in placed.items():
-            placed[key] = _grown(rect, -half, near.get(key))
+            placed[key] = _grown(rect, -thick(key) / 2, near.get(key))
         if holes is not None:
             for key, rects in holes.items():
-                holes[key] = [_grown(r, -half) for r in rects]
+                holes[key] = [_grown(r, -thick(key) / 2) for r in rects]
     if grid and grid > 0:
         loose = {r.key for floor in floors for r in floor.rooms}
         for key in loose:

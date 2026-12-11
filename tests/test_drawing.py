@@ -37,6 +37,7 @@ from custom_components.house_structure.drawing import (
     _add_positions,
     _add_wall_fill,
     _box,
+    _corners,
     _door_size,
     _find_spot,
     _floor_index,
@@ -74,6 +75,7 @@ HOUSE = {"rotation": 0.0, "unit": "m", "shade_below": 0.0}
 FLOOR = 'fill="#f3efe6"'
 WALL_FILL = 'fill="#e2d3ae"'
 INSIDE_FILL = 'fill="#cfdcd6"'  # a wall between two rooms
+INSIDE_TOP = 'fill="#e3ece8"'  # the top of a wall with a thickness
 DASHED = 'stroke-dasharray="4 3"'
 
 
@@ -1620,6 +1622,63 @@ def test_rooms_measured_into_each_other_share_a_wall_though_they_overlap():
         assert "not drawn" not in svg
         assert svg.count(INSIDE_FILL) == 1  # the shared wall
     assert "not drawn" in room_svg(elements(), HOUSE, "bed")
+
+
+def test_an_internal_wall_with_a_thickness_is_a_slab_with_a_top():
+    def elements(**wall):
+        return _elements(
+            _room("kitchen", width_m=4.0, depth_m=3.0, height_m=2.4, x_m=0.0, y_m=0.0),
+            _room("landing", width_m=2.0, depth_m=3.0, height_m=2.4, x_m=4.0, y_m=0.0),
+            _internal("int", "kitchen", "landing", **wall),
+        )
+
+    thin = room_svg(elements(), HOUSE, "kitchen")
+    assert INSIDE_TOP not in thin
+    for area in ("kitchen", "landing"):  # from either room, drawn once
+        svg = room_svg(elements(thickness_m=0.15), HOUSE, area)
+        assert svg.count(INSIDE_TOP) == 1
+        assert svg.count(INSIDE_FILL) == 2  # the two sides facing the viewer
+    # both rooms in the house: still one slab
+    house = house_svg(elements(thickness_m=0.15), HOUSE)
+    assert house.count(INSIDE_TOP) == 1
+
+
+def test_rooms_with_a_thick_wall_between_them_are_fitted_that_far_apart():
+    def gap(thickness):
+        elements = _elements(
+            _room("kitchen", width_m=4.0, depth_m=3.0, height_m=2.4),
+            _room("landing", width_m=2.0, depth_m=3.0, height_m=2.4),
+            _internal("int", "kitchen", "landing", thickness_m=thickness),
+        )
+        placed, _ = _place(elements, "m", None, 0.0, None, None)
+        a, b = sorted(placed, key=lambda box: box.x)
+        return b.x - (a.x + a.width)
+
+    assert gap(0.3) == pytest.approx(0.3, abs=0.02)
+    assert gap(None) == pytest.approx(INNER_WALL, abs=0.02)
+
+
+def test_two_closed_thick_walls_meeting_in_a_corner_make_it_solid():
+    box = Box("kitchen", "kitchen", 0.0, 0.0, 0.0, 4.0, 3.0, 2.4)
+    north = Element("n", "internal_wall", "N", "kitchen", thickness_m=0.2)
+    east = Element("e", "internal_wall", "E", "kitchen", thickness_m=0.3)
+    east_open = Element("o", "internal_wall", "O", "kitchen", open_link=True)
+    along = [(north, "N", 0.0, 4.0)]
+    # nothing round the corner: the slab ends where the face does
+    assert _corners(box, "N", 0.0, 4.0, 0.2, along) == (0.0, 0.0)
+    # a closed wall on the east face, up to the north corner: runs on by its thickness
+    both = [*along, (east, "E", 0.0, 3.0)]
+    assert _corners(box, "N", 0.0, 4.0, 0.2, both) == (0.0, 0.3)
+    # one that stops short of the corner, or is open, does not
+    short = [*along, (east, "E", 0.0, 2.0)]
+    assert _corners(box, "N", 0.0, 4.0, 0.2, short) == (0.0, 0.0)
+    opened = [*along, (east_open, "E", 0.0, 3.0)]
+    assert _corners(box, "N", 0.0, 4.0, 0.2, opened) == (0.0, 0.0)
+    # the corner is filled once: the east wall's slab does not also reach on
+    assert _corners(box, "E", 0.0, 3.0, 0.3, both) == (0.0, 0.0)
+    # unless the wall it meets has no thickness, which cannot fill it
+    thin = Element("t", "internal_wall", "T", "kitchen")
+    assert _corners(box, "E", 0.0, 3.0, 0.3, [(thin, "N", 0.0, 4.0)]) == (0.0, INNER_WALL)
 
 
 def test_an_open_internal_wall_is_dotted_not_solid():

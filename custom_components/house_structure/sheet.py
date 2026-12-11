@@ -59,6 +59,7 @@ COLUMNS = (
     "above",
     "open",
     "overlap",
+    "thickness",
     "transmittance",
     "blind",
     "blind_closed",

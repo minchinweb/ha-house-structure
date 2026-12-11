@@ -3,6 +3,7 @@ Changelog
 
 .. release:: unreleased
 
+  - :feature:`-` **An internal wall can have a thickness** (``thickness`` on the form and in a sheet). With one, the drawing shows the wall as a slab (a top, and the sides facing the viewer) centred in the gap between the two rooms, not as two thin faces; the plan shows its top. Two closed walls meeting in a corner make it solid. The fitter leaves that thickness between the two rooms, not 4 1/2 inches. Blank: two thin faces, as before.
   - :feature:`-` **Labels are placed clear of each other**: each label takes the nearest clear spot, wall labels slide along their wall, a label pushed far gets a leader line, and one with no clear spot is left out. Room dimensions are **W**, **L** and **H** (wide, long, high), explained by a key under the drawing.
   - :feature:`-` **Dimensions say long, and cover wings**: a room's depth is labelled **long** (the form's field is **Long**), and each L-shaped room's wing is dimensioned too, its width and long. A **Plan** drops the heights (a room's ceiling height, and a wall's or opening's); ``PLAN_HEIGHTS`` in ``drawing.py`` brings them back.
   - :feature:`-` **Isometric or Plan**: the House tab's **From above** toggle is two choices in the View group, **Isometric** (the view from a corner, as before) and **Plan** (drawn from straight above, what From above did when on). Clicking Plan keeps it on; Isometric turns it off.

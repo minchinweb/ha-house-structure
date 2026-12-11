@@ -98,7 +98,7 @@ its room from there: a door in an internal wall joins the rooms on both sides.
 | Roof | the rooms under it, face, pitch (`45` or `12:12`), floor area under it (or length along the eave and slope length), eave overhang (measured flat) | solar exposure (W/m²) |
 | Window | the wall or roof it is in (and, in a shared roof, its room), glass size, share let in as heat, blind (a cover), contact sensor (a binary sensor, on when open) | solar gain (W), less what the blind keeps out; open (follows the contact; only for a window with one) |
 | Door | the outside or internal wall it is in, its contact sensor (a binary sensor, on when open), width, height (28 by 80 in between rooms and 32 by 80 in to outside, where not typed) | open (follows the contact; only for a door with one) |
-| Internal wall | the room on the other side, face of this room, length, height, overlap (where both rooms were measured) | this room minus the other (°C) |
+| Internal wall | the room on the other side, face of this room, length, height, overlap (where both rooms were measured), thickness | this room minus the other (°C) |
 | Heating register | thermostat, its fan or damper | heating (on while the thermostat heats) |
 | Furnace | its room, input per stage (BTU/h), AFUE (%), blower curve | none |
 | Air conditioner | its indoor coil's room, size (tons), sensible capacity (BTU/h) | none |
@@ -255,6 +255,10 @@ still meet. Where two rooms were both measured to take in the same floor
 wall between them its **overlap**: how far their sizes reach into each
 other. They may then overlap that much, and the wall is still drawn between
 them.
+
+Give an internal wall a **thickness** and it is drawn as a slab that thick,
+with a top and edges, centred between the two rooms. Without one it is two
+thin faces.
 
 Rooms with a width and depth are placed where those sizes, the links and the
 outside walls put them: a room with two outside walls goes in the matching

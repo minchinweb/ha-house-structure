@@ -118,6 +118,9 @@ OPENING_FILL, OPENING_LINE = "#e6dcc4", "#5c5446"  # stairs' opening on the floo
 WALL_FILL, WALL_LINE = "#e2d3ae", "#7a6a46"
 # a wall between two rooms is a cooler grey-green, so it reads apart from outside walls
 INSIDE_FILL, INSIDE_LINE = "#cfdcd6", "#51655c"
+# the top of an internal wall with a thickness, a little lighter than its sides
+INSIDE_TOP = "#e3ece8"
+EDGE = 0.05  # m: a wall this close to a room's corner reaches it
 WINDOW_FILL, WINDOW_LINE = "#9fd3f0", "#3b7bb0"
 DOOR_FILL, DOOR_LINE = "#a8744a", "#5c3b1e"
 ROOF_FILL, ROOF_LINE = "#9c7b6b", "#4e342e"
@@ -447,6 +450,81 @@ def _quad(box: Box, face: str, a: float, b: float, z0: float, z1: float) -> list
         _on_face(box, face, b, z1),
         _on_face(box, face, a, z1),
     ]
+
+
+def _slab(
+    box: Box,
+    face: str,
+    start: float,
+    end: float,
+    thickness: float,
+    view: int,
+    grow: tuple[float, float] = (0.0, 0.0),
+) -> list[Poly]:
+    """An internal wall with a thickness, as a slab (a top and the sides that
+    face the viewer) standing on a room's face, in the gap between the rooms
+    (the fitter leaves it at least ``thickness``). ``grow`` is how far its
+    two ends (west or south, then east or north) reach on, to fill a corner."""
+    base = {
+        "S": box.y,
+        "N": box.y + box.depth,
+        "W": box.x,
+        "E": box.x + box.width,
+    }[face]
+    low, high = (base, base + thickness) if face in ("N", "E") else (base - thickness, base)
+    z0, z1 = box.z, box.z + box.height
+    start, end = start - grow[0], end + grow[1]
+    if face in ("N", "S"):
+        x0, x1, y0, y1 = box.x + start, box.x + end, low, high
+    else:
+        x0, x1, y0, y1 = low, high, box.y + start, box.y + end
+    sides = {
+        "S": [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)],
+        "N": [(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)],
+        "W": [(x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1)],
+        "E": [(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)],
+    }
+    polys = [
+        Poly(sides[f], INSIDE_FILL, INSIDE_LINE, 0.9)
+        for f in face_order(view)
+        if f in near_faces(view)
+    ]
+    top = [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
+    return [*polys, Poly(top, INSIDE_TOP, INSIDE_LINE, 0.95)]
+
+
+def _corners(
+    box: Box,
+    face: str,
+    start: float,
+    end: float,
+    thickness: float,
+    shared: list[tuple[Element, str, float, float]],
+) -> tuple[float, float]:
+    """How far a slab's two ends reach on, where it ends at a corner of the room
+    and a closed internal wall on the face round that corner reaches it: the
+    corner is solid wall too. It reaches on by that wall's thickness (or the
+    gap between two rooms, if it has none). The corner is filled once: by the
+    slab on the north or south face, or, when the wall it meets has no
+    thickness, by the one on the east or west face."""
+    span = _span(box, face)
+    ends = {"N": ("W", "E"), "S": ("W", "E"), "E": ("S", "N"), "W": ("S", "N")}[face]
+    # which end of the other face's stretch is at this face's corner
+    at_far = face in ("N", "E")
+    grow = []
+    for corner, at in zip(ends, (start <= EDGE, end >= span - EDGE), strict=True):
+        extra = 0.0
+        if at:
+            across = _span(box, corner)
+            for item, on, s0, s1 in shared:
+                if on != corner or item.kind != INTERNAL_WALL or item.open_link:
+                    continue
+                if item.thickness_m and face in ("E", "W"):
+                    continue  # its slab fills the corner
+                if (s1 >= across - EDGE) if at_far else (s0 <= EDGE):
+                    extra = max(extra, item.thickness_m or INNER_WALL)
+        grow.append(extra)
+    return grow[0], grow[1]
 
 
 def _floor(box: Box) -> list[Point]:
@@ -917,8 +995,12 @@ def _add_room(
     links: list[tuple[str, float, float, str]] | None = None,
     against: list[tuple[str, float, float]] | None = None,
     wing_inside: list[tuple[Element, int, str, float, float]] | None = None,
+    lone: bool = False,
 ) -> None:
     """Draw one room's floor, walls, windows, doors and outlets (far faces first).
+
+    An internal wall with a thickness is a slab, drawn by the room it is typed
+    on; ``lone`` (the other room is not in the drawing) has either room draw it.
 
     ``wing_inside`` is like ``inside``, for the internal walls and doors on the
     faces of a room's wings, each with its wing's number (1 for the first; see
@@ -974,8 +1056,15 @@ def _add_room(
                         _outline(wing_box, face, start, end, OPEN_LINE, OPEN_DASH)
                     )
                 else:
-                    quad = _quad(wing_box, face, start, end, 0.0, wing_box.height)
-                    scene.polygons.append(Poly(quad, INSIDE_FILL, INSIDE_LINE, opacity))
+                    if item.thickness_m and (lone or item.area_id == box.area):
+                        scene.polygons.extend(
+                            _slab(wing_box, face, start, end, item.thickness_m, scene.view)
+                        )
+                    elif not item.thickness_m:
+                        quad = _quad(wing_box, face, start, end, 0.0, wing_box.height)
+                        scene.polygons.append(
+                            Poly(quad, INSIDE_FILL, INSIDE_LINE, opacity)
+                        )
             for item, start, end in on_face:
                 if item.kind == DOOR:
                     scene.polygons.append(
@@ -1052,6 +1141,17 @@ def _add_room(
             )
         for item, start, end in shared:  # solid internals first, then their doors
             if item.kind == INTERNAL_WALL and not item.open_link:
+                if item.thickness_m:
+                    if lone or item.area_id == box.area:
+                        grow = _corners(
+                            box, face, start, end, item.thickness_m, list(inside or ())
+                        )
+                        scene.polygons.extend(
+                            _slab(
+                                box, face, start, end, item.thickness_m, scene.view, grow
+                            )
+                        )
+                    continue
                 outline = _quad(box, face, start, end, 0.0, box.height)
                 scene.polygons.append(Poly(outline, INSIDE_FILL, INSIDE_LINE, opacity))
         for item, start, end in shared:
@@ -1574,6 +1674,14 @@ def _fit_house(
         if e.kind == INTERNAL_WALL and e.overlap_m and e.area_id and e.other_area_id:
             overlaps.setdefault(e.area_id, {})[e.other_area_id] = e.overlap_m
             overlaps.setdefault(e.other_area_id, {})[e.area_id] = e.overlap_m
+    # a typed thickness: each room is fitted half of its thickest wall bigger
+    # (for a flight's copy and a wing too), the rest half of INNER_WALL
+    thick: dict[str, float] = {}
+    for e in elements.values():
+        if e.kind == INTERNAL_WALL and e.thickness_m and e.area_id and e.other_area_id:
+            for area in (e.area_id, e.other_area_id):
+                for key in (area, area + MIRROR, *(area + w for w in WINGS)):
+                    thick[key] = max(thick.get(key, INNER_WALL), e.thickness_m)
     above = [
         (area, item["area_id"])
         for area, items in neighbours(elements).items()
@@ -1738,6 +1846,7 @@ def _fit_house(
             BUILT_TO.get(unit, BUILT_TO["m"]),
             mirror,
             INNER_WALL,
+            thick,
         )
         if number and found and not any(floor.fixed for floor in plan):
             # a detached building with no position typed
@@ -2453,7 +2562,7 @@ def render(scene: Scene, width: int = 900) -> str:
     if top_down:
         # from above, the floors first, then every wall over them (floors cover
         # the walls drawn before them otherwise)
-        polygons = sorted(polygons, key=upright)
+        polygons = sorted(polygons, key=lambda p: (upright(p), p.fill == INSIDE_TOP))
     corners = [on_page(p) for poly in polygons for p in poly.points]
     corners += [on_page(p) for run in scene.lines for p in run.points]
     corners += [on_page(dot.point) for dot in scene.dots]
@@ -3007,6 +3116,7 @@ def room_svg(
         links=links,
         against=_against(where[area_id], beside),
         wing_inside=_wing_parts(parts, area_id, where),
+        lone=True,
     )
     _add_roofs(scene, [box], elements, rotation, unit, defaults)
     _add_room_anchors(
