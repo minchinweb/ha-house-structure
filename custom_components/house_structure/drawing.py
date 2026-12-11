@@ -480,7 +480,9 @@ def _slab(
         "W": box.x,
         "E": box.x + box.width,
     }[face]
-    low, high = (base, base + thickness) if face in ("N", "E") else (base - thickness, base)
+    low, high = (
+        (base, base + thickness) if face in ("N", "E") else (base - thickness, base)
+    )
     z0, z1 = box.z, box.z + box.height
     start, end = start - grow[0], end + grow[1]
     if face in ("N", "S"):
@@ -1181,9 +1183,7 @@ def _add_room(
                 if item.kind != INTERNAL_WALL:
                     continue
                 if item.open_link:
-                    scene.polygons.append(
-                        _open_edge(wing_box, face, start, end)
-                    )
+                    scene.polygons.append(_open_edge(wing_box, face, start, end))
                 else:
                     if item.thickness_m and (lone or item.area_id == box.area):
                         scene.polygons.extend(
@@ -1250,9 +1250,7 @@ def _add_room(
                 _top_edge(box, face, start, end, MISSING_LINE, layer="hidden")
             )
         for start, end in opened + open_links:
-            scene.polygons.append(
-                _open_edge(box, face, start, end)
-            )
+            scene.polygons.append(_open_edge(box, face, start, end))
         for wall, start, end in stretches:
             outline = _quad(box, face, start, end, 0.0, box.height)
             scene.polygons.append(Poly(outline, WALL_FILL, WALL_LINE, opacity))

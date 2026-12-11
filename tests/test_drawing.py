@@ -1131,9 +1131,7 @@ def test_wall_tops_meet_in_one_corner_and_close_where_nothing_goes_on():
     assert [(4.1, -0.1, 2.4), (4.1, 0.0, 2.4)] not in lines
     # and the gap to that room is filled up the wall's face, floor to ceiling
     gap = [(4.0, 0.0, 0.0), (4.2, 0.0, 0.0), (4.2, 0.0, 2.4), (4.0, 0.0, 2.4)]
-    assert any(
-        p.closed and p.points == pytest.approx(gap) for p in scene.polygons
-    )
+    assert any(p.closed and p.points == pytest.approx(gap) for p in scene.polygons)
 
 
 def test_one_floor_draws_the_same_apart_or_together():
@@ -1758,7 +1756,10 @@ def test_two_closed_thick_walls_meeting_in_a_corner_make_it_solid():
     assert _corners(box, "E", 0.0, 3.0, 0.3, both) == (0.0, 0.0)
     # unless the wall it meets has no thickness, which cannot fill it
     thin = Element("t", "internal_wall", "T", "kitchen")
-    assert _corners(box, "E", 0.0, 3.0, 0.3, [(thin, "N", 0.0, 4.0)]) == (0.0, INNER_WALL)
+    assert _corners(box, "E", 0.0, 3.0, 0.3, [(thin, "N", 0.0, 4.0)]) == (
+        0.0,
+        INNER_WALL,
+    )
 
 
 def test_an_open_internal_wall_is_a_dashed_top_edge_not_solid():

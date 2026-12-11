@@ -92,14 +92,18 @@ def test_a_capacity_with_a_unit_is_that_unit():
     assert air_conditioner_from_form({"tons": "36000 btu/h"})[
         "total_w"
     ] == pytest.approx(36000 * BTU_H_TO_W)
-    assert air_conditioner_from_form({"tons": "5000 W"})["total_w"] == pytest.approx(5000)
+    assert air_conditioner_from_form({"tons": "5000 W"})["total_w"] == pytest.approx(
+        5000
+    )
     with pytest.raises(FieldError) as err:
         air_conditioner_from_form({"tons": "3 cfm"})
     assert err.value.field == "tons"
 
 
 def test_a_capacity_may_have_commas_between_thousands():
-    data = air_conditioner_from_form({"tons": "36,000 BTU/h", "sensible_btuh": "9,000 W"})
+    data = air_conditioner_from_form(
+        {"tons": "36,000 BTU/h", "sensible_btuh": "9,000 W"}
+    )
     assert data["sensible_w"] == pytest.approx(9000)
     assert data["total_w"] == pytest.approx(36000 * BTU_H_TO_W)
     assert air_conditioner_from_form({"tons": "24,000"})["total_w"] == pytest.approx(
