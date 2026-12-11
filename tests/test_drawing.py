@@ -32,6 +32,7 @@ from custom_components.house_structure.drawing import (
     Label,
     Poly,
     Scene,
+    _add_caps,
     _add_connections,
     _add_positions,
     _add_wall_fill,
@@ -66,6 +67,9 @@ from custom_components.house_structure.drawing import (
 )
 from custom_components.house_structure.drawing import (
     INSIDE_FILL as GAP_FILL,
+)
+from custom_components.house_structure.drawing import (
+    WALL_LINE as WALL_LINE_COLOUR,
 )
 from custom_components.house_structure.geometry import FEET_INCHES, FOOT
 from custom_components.house_structure.model import Element, Raw, build
@@ -146,6 +150,9 @@ def test_a_face_with_no_wall_part_is_a_thin_top_edge():
     # each is a line along the top, with no ends running down the face
     edges = re.findall(rf'<polyline points="([^"]*)"[^>]*{MISSING_EDGE}', svg)
     assert [len(points.split()) for points in edges] == [2, 2, 2]
+    # and they go with the hidden edges, so the chip turns them off
+    hidden = re.search(r'<g data-layer="hidden">(.*?)</g>', svg, re.DOTALL)
+    assert hidden and hidden.group(1).count(MISSING_EDGE) == 3
     assert "Faces drawn as a thin top edge have no wall part yet: N, E, W." in svg
 
 
@@ -1071,12 +1078,62 @@ def test_floors_outlines_show_dashed_through_the_walls():
     assert f'stroke-dasharray="{HIDDEN_DASH}"' in hidden
     # the floor's outline, then the room's four vertical corner edges and the
     # south wall's two ends, each floor to ceiling
-    lines = re.findall(r'<polyline points="([^"]*)"', hidden)
+    lines = re.findall(r'<polyline points="([^"]*)"[^>]*stroke-dasharray', hidden)
     assert [len(points.split()) for points in lines] == [5, 2, 2, 2, 2, 2, 2]
+    # with the thin tops of its three faces with no wall
+    assert hidden.count(MISSING_EDGE) == 3
     # drawn over the walls, so a wall in front does not cover the dashes
     assert svg.index(WALL_FILL) < svg.index('data-layer="hidden"')
     # from above nothing stands in front of a floor
-    assert 'data-layer="hidden"' not in house_svg(elements, HOUSE, top_down=True)
+    plan = house_svg(elements, HOUSE, top_down=True)
+    assert f'stroke-dasharray="{HIDDEN_DASH}"' not in plan
+
+
+def test_the_wall_fill_goes_up_a_typed_wall_and_not_a_missing_one():
+    elements = _elements(
+        _room("kitchen", width_m=4.0, depth_m=3.0, height_m=2.4, x_m=0.0, y_m=0.0),
+        _wall("s", "kitchen", "S"),
+        _wall("w", "kitchen", "W", length_m=1.0),
+    )
+    cap = 'fill="#cfdcd6" fill-opacity="0.95" stroke="none"'
+    strip = f'fill="#cfdcd6" fill-opacity="0.9" stroke="{WALL_LINE_COLOUR}"'
+    svg = house_svg(elements, HOUSE)
+    # a top on each wall, none on the missing north and east faces
+    assert svg.count(cap) == 2
+    # the short west wall stops partway along: its end is filled floor to ceiling
+    assert svg.count(strip) == 1
+    # a plan shows the fill already; a room drawn alone has none
+    assert cap not in house_svg(elements, HOUSE, top_down=True)
+    assert cap not in room_svg(elements, HOUSE, "kitchen")
+
+
+def test_wall_tops_meet_in_one_corner_and_close_where_nothing_goes_on():
+    box = Box("Kitchen", "kitchen", 0.0, 0.0, 0.0, 4.0, 3.0, 2.4)
+    scene = Scene()
+    capped = [("S", 0.0, 4.0, [(0.0, 4.0)]), ("W", 0.0, 3.0, [(0.0, 3.0)])]
+    _add_caps(scene, box, dict.fromkeys("NESW", 0.1), capped, {})
+    fills = [p for p in scene.polygons if p.closed]
+    lines = [p.points for p in scene.polygons if not p.closed]
+    # the fills come first and have no outline, so no line crosses a corner
+    assert scene.polygons[: len(fills)] == fills
+    assert all(p.stroke == "none" for p in fills)
+    # both outer edges run out to the one outside corner
+    corner = (-0.1, -0.1, 2.4)
+    outer = [pts for pts in lines if pytest.approx(corner) == pts[0]]
+    assert len(outer) == 2
+    # closed at the east and north ends, where no wall or room goes on
+    assert [(4.1, -0.1, 2.4), (4.1, 0.0, 2.4)] in lines
+    assert [(-0.1, 3.1, 2.4), (0.0, 3.1, 2.4)] in lines
+    # but not where a room is against the face round the corner
+    scene = Scene()
+    _add_caps(scene, box, dict.fromkeys("NESW", 0.1), capped, {"E": [(0.0, 1.0)]})
+    lines = [p.points for p in scene.polygons if not p.closed]
+    assert [(4.1, -0.1, 2.4), (4.1, 0.0, 2.4)] not in lines
+    # and the gap to that room is filled up the wall's face, floor to ceiling
+    gap = [(4.0, 0.0, 0.0), (4.2, 0.0, 0.0), (4.2, 0.0, 2.4), (4.0, 0.0, 2.4)]
+    assert any(
+        p.closed and p.points == pytest.approx(gap) for p in scene.polygons
+    )
 
 
 def test_one_floor_draws_the_same_apart_or_together():

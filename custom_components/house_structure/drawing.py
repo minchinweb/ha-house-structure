@@ -502,6 +502,57 @@ def _slab(
     return [*polys, Poly(top, INSIDE_TOP, INSIDE_LINE, 0.95)]
 
 
+def _caps(
+    box: Box,
+    face: str,
+    start: float,
+    end: float,
+    width: float,
+    grow: tuple[float, float] = (0.0, 0.0),
+    walled: list[tuple[float, float]] | None = None,
+    closed: tuple[bool, bool] = (False, False),
+) -> tuple[list[Poly], list[Poly]]:
+    """The wall fill (see ``_add_wall_fill``) carried up a wall on a room's
+    face: its top, ``width`` out from the face at the ceiling, and each end
+    that stops short of the room's corner and of the rest of ``walled`` (the
+    face's walls), floor to ceiling. ``grow`` is how far its top reaches on at
+    each end, over the corner; ``closed`` is whether a line closes it there
+    (nothing goes on from it).
+
+    The top's fill, then its lines (its inner and outer edges, and the ends):
+    the lines go over every top's fill, so where two tops overlap at a
+    corner no line crosses it."""
+    top = _slab(box, face, start, end, width, 0, grow)[-1].points
+    fills = [Poly(top, INSIDE_FILL, "none", 0.95)]
+    # the top's corners run west to east, then south to north (see ``_slab``)
+    outer = {"S": (0, 1), "N": (3, 2), "W": (0, 3), "E": (1, 2)}[face]
+    ends = ((0, 3), (1, 2)) if face in ("N", "S") else ((0, 1), (3, 2))
+    inner = [_on_face(box, face, at, box.height) for at in (start, end)]
+    lines = [Poly(inner, "none", WALL_LINE, closed=False)]
+    lines.append(Poly([top[i] for i in outer], "none", WALL_LINE, closed=False))
+    for (a, b), shut in zip(ends, closed, strict=True):
+        if shut:
+            lines.append(Poly([top[a], top[b]], "none", WALL_LINE, closed=False))
+    out = {"S": (0.0, -width), "N": (0.0, width), "W": (-width, 0.0), "E": (width, 0.0)}
+    dx, dy = out[face]
+    span = _span(box, face)
+    for along in (start, end):
+        if along <= EDGE or along >= span - EDGE:
+            continue  # at the corner: the wall round it goes on from there
+        if any(
+            abs(along - s) <= EDGE or abs(along - e) <= EDGE
+            for s, e in walled or ()
+            if (s, e) != (start, end)
+        ):
+            continue  # another wall on the face goes on from it
+        bottom = _on_face(box, face, along, 0.0)
+        high = _on_face(box, face, along, box.height)
+        side = [bottom, (bottom[0] + dx, bottom[1] + dy, bottom[2])]
+        side += [(high[0] + dx, high[1] + dy, high[2]), high]
+        lines.append(Poly(side, INSIDE_FILL, WALL_LINE, 0.9))
+    return fills, lines
+
+
 def _corners(
     box: Box,
     face: str,
@@ -992,19 +1043,33 @@ def _outline(
 
 
 def _top_edge(
-    box: Box, face: str, start: float, end: float, stroke: str, dash: str = ""
+    box: Box,
+    face: str,
+    start: float,
+    end: float,
+    stroke: str,
+    dash: str = "",
+    layer: str = "rooms",
 ) -> Poly:
-    """The top edge of a face stretch with no wall, solid or ``dash``: no ends,
-    so no line runs down the face where one stretch meets the next."""
+    """The top edge of a face stretch with no wall, solid or ``dash``, in its
+    ``layer``: no ends, so no line runs down the face where one stretch meets
+    the next."""
     return Poly(
         [_on_face(box, face, start, box.height), _on_face(box, face, end, box.height)],
         "none",
         stroke,
         1.0,
         bool(dash),
-        dasharray=dash,
+        layer,
+        dash,
         closed=False,
     )
+
+
+def _open_edge(box: Box, face: str, start: float, end: float) -> Poly:
+    """The top edge of a face stretch open to a neighbour: dashed, as a hidden
+    edge is, and on the ``hidden`` layer, so it goes with the hidden edges."""
+    return _top_edge(box, face, start, end, HIDDEN_LINE, HIDDEN_DASH, "hidden")
 
 
 def _hidden_line(points: list[Point]) -> Poly:
@@ -1049,8 +1114,14 @@ def _add_room(
     against: list[tuple[str, float, float]] | None = None,
     wing_inside: list[tuple[Element, int, str, float, float]] | None = None,
     lone: bool = False,
+    widths: dict[str, float] | None = None,
 ) -> None:
     """Draw one room's floor, walls, windows, doors and outlets (far faces first).
+
+    ``widths`` is how thick the wall on each face is drawn (see
+    ``_wall_widths``): with them, the wall fill is carried up each typed
+    outside wall and each closed internal wall with no thickness (see
+    ``_caps``).
 
     An internal wall with a thickness is a slab, drawn by the room it is typed
     on; ``lone`` (the other room is not in the drawing) has either room draw it.
@@ -1066,9 +1137,10 @@ def _add_room(
     typed internal wall is solid; an open neighbour is its top edge dashed (see
     ``HIDDEN_DASH``); an implied neighbour (beside, wall not typed) and any
     leftover stretch (a missing exterior) are its top edge in ``MISSING_LINE``.
+    Both kinds of top edge are on the ``hidden`` layer.
     ``against`` are the stretches ``(face, start, end)`` with anything at all
-    against them (a room that is not linked, a hallway no room was given): an outside wall goes clear of
-    those too, when there is room.
+    against them (a room that is not linked, a hallway no room was given): an
+    outside wall goes clear of those too, when there is room.
     """
     defaults = defaults or {}
     # an upper floor is see-through, so the room below shows through it
@@ -1110,7 +1182,7 @@ def _add_room(
                     continue
                 if item.open_link:
                     scene.polygons.append(
-                        _top_edge(wing_box, face, start, end, HIDDEN_LINE, HIDDEN_DASH)
+                        _open_edge(wing_box, face, start, end)
                     )
                 else:
                     if item.thickness_m and (lone or item.area_id == box.area):
@@ -1133,6 +1205,11 @@ def _add_room(
     for wall in parts.walls.get(box.area, []):
         by_face[_face_of(wall, rotation)].append(wall)
     near = near_faces(scene.view)
+    # the walls whose tops carry the wall fill up (see ``_caps``): each with
+    # its face, its stretch and the face's walls; and, on each face, what is
+    # against it (a room, or space no room was given)
+    capped: list[tuple[str, float, float, list[tuple[float, float]]]] = []
+    beyond: dict[str, list[tuple[float, float]]] = {}
     for face in face_order(scene.view):
         opacity = 0.6 if face in near else 0.9
         span = _span(box, face)
@@ -1165,13 +1242,16 @@ def _add_room(
         if other and clear > 0.3 and clear >= 0.6 * typed:
             taken = taken + other
         stretches = _wall_stretches(by_face[face], span, taken)
+        beyond[face] = taken + other
         walled = [(s, e) for _, s, e in stretches] + solid
         neighbour = opened + open_links + implied
         for start, end in _gaps(walled + neighbour, span) + implied:
-            scene.polygons.append(_top_edge(box, face, start, end, MISSING_LINE))
+            scene.polygons.append(
+                _top_edge(box, face, start, end, MISSING_LINE, layer="hidden")
+            )
         for start, end in opened + open_links:
             scene.polygons.append(
-                _top_edge(box, face, start, end, HIDDEN_LINE, HIDDEN_DASH)
+                _open_edge(box, face, start, end)
             )
         for wall, start, end in stretches:
             outline = _quad(box, face, start, end, 0.0, box.height)
@@ -1182,6 +1262,7 @@ def _add_room(
             drs = parts.doors.get(wall.id, [])
             openings = _openings(box, face, wins, drs, start, end)
             scene.polygons.extend(openings)
+            capped.append((face, start, end, walled))
             if labelled:
                 slide = (
                     _on_face(box, face, start, box.height / 2),
@@ -1217,11 +1298,76 @@ def _add_room(
                     continue
                 outline = _quad(box, face, start, end, 0.0, box.height)
                 scene.polygons.append(Poly(outline, INSIDE_FILL, INSIDE_LINE, opacity))
+                capped.append((face, start, end, walled))  # this room's half
         for item, start, end in shared:
             if item.kind == DOOR:
                 scene.polygons.append(_inside_door(box, item, face, start, end))
+    if widths and not scene.top_down:
+        _add_caps(scene, box, widths, capped, beyond)
     for reg in parts.outlets.get(box.area, []):
         scene.dots.append(Dot(_outlet(box, reg), colours[reg.id], reg.title, "runs"))
+
+
+def _add_caps(
+    scene: Scene,
+    box: Box,
+    widths: dict[str, float],
+    capped: list[tuple[str, float, float, list[tuple[float, float]]]],
+    beyond: dict[str, list[tuple[float, float]]],
+) -> None:
+    """The tops of a room's walls (see ``_caps``): every fill, then every line.
+
+    At a corner of the room, a wall's top reaches over the corner as far as
+    the wall fill there, so the tops of two walls round a corner meet in one
+    corner. It is closed by a line there unless a wall goes on round the
+    corner, or something is against the face round it (the wall goes on to
+    the room beyond). There, the wall's face reaches on over the corner too,
+    across the gap between the two rooms, floor to ceiling: it is wall.
+    """
+    on_face: dict[str, list[tuple[float, float]]] = {}
+    for face, start, end, _ in capped:
+        on_face.setdefault(face, []).append((start, end))
+
+    def goes_on(face: str, round_face: str, found: dict) -> bool:
+        """Whether anything carries on at the corner of ``face`` on ``round_face``:
+        within the wall's thickness of it, as rooms side by side may not line up."""
+        at = 0.0 if face in ("S", "W") else _span(box, round_face)
+        near = max(EDGE, widths[face])
+        return any(s - near <= at <= e + near for s, e in found.get(round_face, []))
+
+    def strip(face: str, along: float, past: float) -> Poly:
+        """The gap past a wall's end at a corner, on its face, floor to ceiling:
+        all of it (``past`` is half), as the room beyond may have no wall there
+        to draw its half; solid, so where both draw it, it looks the same."""
+        a, b = sorted((along, along + 2 * past))
+        return Poly(_quad(box, face, a, b, 0.0, box.height), INSIDE_FILL, "none")
+
+    fills: list[Poly] = []
+    lines: list[Poly] = []
+    for face, start, end, walled in capped:
+        span = _span(box, face)
+        first, last = ("W", "E") if face in ("N", "S") else ("S", "N")
+        at_first, at_last = start <= EDGE, end >= span - EDGE
+        grow = (
+            widths[first] if at_first else 0.0,
+            widths[last] if at_last else 0.0,
+        )
+        walls_round = (goes_on(face, first, on_face), goes_on(face, last, on_face))
+        rooms_round = (goes_on(face, first, beyond), goes_on(face, last, beyond))
+        closed = (
+            at_first and not walls_round[0] and not rooms_round[0],
+            at_last and not walls_round[1] and not rooms_round[1],
+        )
+        top, edges = _caps(box, face, start, end, widths[face], grow, walled, closed)
+        fills.extend(top)
+        lines.extend(edges)
+        # where the wall goes on past the corner to the room beyond, the gap
+        # between the two rooms is wall too, floor to ceiling, as on the floor
+        if at_first and rooms_round[0] and not walls_round[0]:
+            fills.append(strip(face, 0.0, -widths[first]))
+        if at_last and rooms_round[1] and not walls_round[1]:
+            fills.append(strip(face, span, widths[last]))
+    scene.polygons.extend(fills + lines)
 
 
 def _wing_boxes(
@@ -2999,21 +3145,18 @@ def _add_outline(scene: Scene, points: list[Point] | None, unit: str) -> None:
     )
 
 
-def _add_wall_fill(scene: Scene, boxes: list[Box], outline: list[Point] | None) -> None:
-    """Inside-wall colour under the floors, so the space left for the walls is
-    drawn as wall, not as a gap: between rooms, and between a room and the
-    building outline (on its floor) where that is a wall's width.
-
-    Each room's floor (and each wing's) is drawn half an inside wall bigger
-    on each side; a side with the outline beyond it, no more than
-    ``OUTSIDE_WALL_MAX`` away, reaches the outline. Space further from the
-    rooms is left as it is. The rooms are drawn over the fill.
-    """
+def _wall_widths(
+    z: float, rect: tuple[float, float, float, float], outline: list[Point] | None
+) -> dict[str, float]:
+    """How thick the wall on each face of a room's rectangle (``x, y, width,
+    depth`` at height ``z``) is drawn (see ``_add_wall_fill``): out to the
+    building outline beyond it, if that is a wall's width and on its floor;
+    else half an inside wall (the room beyond draws the other half)."""
     half = INNER_WALL / 2
-    z = outline[0][2] if outline else None
-    edges = (
-        list(zip(outline, [*outline[1:], outline[0]], strict=True)) if outline else []
-    )
+    x, y, w, d = rect
+    if not outline or abs(z - outline[0][2]) >= 1e-6:
+        return dict.fromkeys(("W", "E", "S", "N"), half)
+    edges = list(zip(outline, [*outline[1:], outline[0]], strict=True))
 
     def reach(lo: float, hi: float, at: float, sign: int, upright: bool) -> float:
         """How far a side (from ``lo`` to ``hi``, at ``at``) is from the outline
@@ -3029,17 +3172,30 @@ def _add_wall_fill(scene: Scene, boxes: list[Box], outline: list[Point] | None) 
                 gaps.append(gap)
         return min(gaps) if gaps else half
 
+    return {
+        "W": reach(y, y + d, x, -1, True),
+        "E": reach(y, y + d, x + w, 1, True),
+        "S": reach(x, x + w, y, -1, False),
+        "N": reach(x, x + w, y + d, 1, False),
+    }
+
+
+def _add_wall_fill(scene: Scene, boxes: list[Box], outline: list[Point] | None) -> None:
+    """Inside-wall colour under the floors, so the space left for the walls is
+    drawn as wall, not as a gap: between rooms, and between a room and the
+    building outline (on its floor) where that is a wall's width.
+
+    Each room's floor (and each wing's) is drawn half an inside wall bigger
+    on each side; a side with the outline beyond it, no more than
+    ``OUTSIDE_WALL_MAX`` away, reaches the outline. Space further from the
+    rooms is left as it is. The rooms are drawn over the fill.
+    """
     for box in boxes:
         rects = [(box.x, box.y, box.width, box.depth)]
         rects += [(box.x + wx, box.y + wy, w, d) for wx, wy, w, d in box.wings]
-        on_outline = z is not None and abs(box.z - z) < 1e-6
         for x, y, w, d in rects:
-            west = east = south = north = half
-            if on_outline:
-                west = reach(y, y + d, x, -1, True)
-                east = reach(y, y + d, x + w, 1, True)
-                south = reach(x, x + w, y, -1, False)
-                north = reach(x, x + w, y + d, 1, False)
+            widths = _wall_widths(box.z, (x, y, w, d), outline)
+            west, east, south, north = (widths[f] for f in ("W", "E", "S", "N"))
             grown = replace(
                 box,
                 x=x - west,
@@ -3393,6 +3549,7 @@ def house_svg(
             links=links,
             against=_against(where[box.area], beside),
             wing_inside=_wing_parts(parts, box.area, where),
+            widths=_wall_widths(box.z, (box.x, box.y, box.width, box.depth), shape),
         )
         notes.extend(door_notes)
     for _, opening in openings:  # any past the rooms drawn: nearest the viewer

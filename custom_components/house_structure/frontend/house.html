@@ -269,7 +269,7 @@ function drawControls() {
     // from above, nothing is behind a wall, so the drawing has no hidden edges
     state.topDown ? null : chip("Hidden edges", state.hidden, () => {
       state.hidden = !state.hidden; lab.remember("house.hidden", state.hidden); drawControls(); showLayers();
-    }, "Each room's floor outline dashed where a wall stands in front of it"),
+    }, "Each room's outline dashed where a wall stands in front of it, and the tops of faces with no wall: dashed where open to a neighbour, thin where no wall is typed yet"),
     chip("Dimensions", state.dims, () => {
       state.dims = !state.dims; lab.remember("house.dims", state.dims); drawControls(); showLayers();
     }),
@@ -406,8 +406,10 @@ function showLayers() {
   for (const g of svg.querySelectorAll('[data-layer="roofs"]')) {
     g.style.display = state.roofs ? "" : "none";
   }
+  // the hidden edges, and the dashed tops of faces open to a neighbour; a plan
+  // has no chip for them, and shows its open faces
   for (const g of svg.querySelectorAll('[data-layer="hidden"]')) {
-    g.style.display = state.hidden ? "" : "none";
+    g.style.display = state.hidden || state.topDown ? "" : "none";
   }
   for (const g of svg.querySelectorAll('[data-layer="dims"]')) {
     g.style.display = state.dims ? "" : "none";
