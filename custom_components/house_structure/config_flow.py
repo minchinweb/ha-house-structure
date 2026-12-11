@@ -1104,9 +1104,9 @@ class _PartFlow(ConfigSubentryFlow):
         return (
             f"![Room drawing]({url})\n\nThe room from its size and its parts as "
             "saved, looking from the south-west. Solid faces are typed walls; "
-            "dotted are open to a neighbour; dash-dotted share a neighbour with no "
-            "internal wall typed yet; dashed have no wall part yet. The dots are "
-            "the registers' outlets."
+            "a face with only a dashed top edge is open to a neighbour; with only "
+            "a thin top edge it has no wall typed yet. Dashed floor edges are "
+            "hidden behind a wall. The dots are the registers' outlets."
         )
 
 

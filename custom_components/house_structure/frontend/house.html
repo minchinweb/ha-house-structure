@@ -140,6 +140,7 @@ const state = {
   topDown: false,        // drawn from straight above, a plan
   runs: true,            // the heating runs layer
   roofs: false,          // the roofs layer: off, as it hides the rooms
+  hidden: true,          // the floors' edges behind walls, dashed
   dims: false,           // the room and wall sizes
   rvalues: false,        // the R-values of the walls and roofs
   links: false,          // the lines between rooms that are linked (a plan's connections layer)
@@ -265,6 +266,10 @@ function drawControls() {
     chip("Roofs", state.roofs, () => {
       state.roofs = !state.roofs; lab.remember("house.roofs", state.roofs); drawControls(); showLayers();
     }),
+    // from above, nothing is behind a wall, so the drawing has no hidden edges
+    state.topDown ? null : chip("Hidden edges", state.hidden, () => {
+      state.hidden = !state.hidden; lab.remember("house.hidden", state.hidden); drawControls(); showLayers();
+    }, "Each room's floor outline dashed where a wall stands in front of it"),
     chip("Dimensions", state.dims, () => {
       state.dims = !state.dims; lab.remember("house.dims", state.dims); drawControls(); showLayers();
     }),
@@ -311,8 +316,9 @@ async function loadDrawing() {
     url = `/api/house_structure/room.svg?area=${encodeURIComponent(state.room)}&${viewQuery()}&text=${text}&v=${stamp}`;
     box.setAttribute("aria-label", `${room ? room.name : "The room"}, ${seenFrom()}`);
     hint.textContent = `The room from its size and its parts, seen ${seenFrom()}. `
-      + "Solid faces are typed walls; dotted are open to a neighbour; dash-dotted share a "
-      + "neighbour with no internal wall typed yet; dashed have no wall part yet. "
+      + "Solid faces are typed walls; a face with only a dashed top edge is open to a "
+      + "neighbour; with only a thin top edge it has no wall typed yet. "
+      + "Dashed floor edges are hidden behind a wall. "
       + "The dots are the registers' outlets. "
       + "Arrows point to the rooms it links to: beside, open, above or below.";
   } else if (part && part.level != null) {
@@ -399,6 +405,9 @@ function showLayers() {
   }
   for (const g of svg.querySelectorAll('[data-layer="roofs"]')) {
     g.style.display = state.roofs ? "" : "none";
+  }
+  for (const g of svg.querySelectorAll('[data-layer="hidden"]')) {
+    g.style.display = state.hidden ? "" : "none";
   }
   for (const g of svg.querySelectorAll('[data-layer="dims"]')) {
     g.style.display = state.dims ? "" : "none";
@@ -837,6 +846,7 @@ state.exploded = lab.recall("house.exploded", false) === true;
 state.view = [0, 1, 2, 3].includes(lab.recall("house.view", 0)) ? lab.recall("house.view", 0) : 0;
 state.runs = lab.recall("house.runs", true) !== false;
 state.roofs = lab.recall("house.roofs", false) === true;
+state.hidden = lab.recall("house.hidden", true) !== false;
 state.dims = lab.recall("house.dims", false) === true;
 state.rvalues = lab.recall("house.rvalues", false) === true;
 state.links = lab.recall("house.links", false) === true;

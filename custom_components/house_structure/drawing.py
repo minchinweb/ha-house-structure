@@ -13,9 +13,10 @@ Compass north is drawn as an arrow, from the house rotation.
 A room is a box of its footprint and ceiling height. Its outside walls are
 drawn on their faces, each as long as its length (walls on a face follow each
 other, in the stretches of it with no room against them). A stretch of face
-with a typed internal wall is solid; an open (no-wall)
-neighbour is a dotted outline; a beside neighbour with no internal wall part yet
-is dash-dotted; any remaining stretch (no wall and no neighbour) is dashed.
+with a typed internal wall is solid. A stretch with no wall is drawn as its top
+edge only (its bottom is the floor's edge), so no line runs down a face: dashed
+where it is open to a neighbour, as a hidden edge is; a thin pale line where no
+wall is typed yet, whether a neighbour is beside it or not.
 Its windows and doors are centred on their walls in a row (window sills at
 ``SILL``, doors from the floor), and its registers are dots. An internal wall
 is drawn on the face its room shares with the room on the other side, from
@@ -113,7 +114,9 @@ RUN_COLOURS = (
     "#00838f",
     "#6d4c41",
 )
-FLOOR_FILL, FLOOR_LINE = "#f3efe6", "#8a8170"
+# a floor's edge is the walls' line colour, so a hidden edge (dashed in it, over
+# the walls) looks solid where it is in sight
+FLOOR_FILL, FLOOR_LINE = "#f3efe6", "#7a6a46"
 OPENING_FILL, OPENING_LINE = "#e6dcc4", "#5c5446"  # stairs' opening on the floor above
 WALL_FILL, WALL_LINE = "#e2d3ae", "#7a6a46"
 # a wall between two rooms is a cooler grey-green, so it reads apart from outside walls
@@ -124,11 +127,13 @@ EDGE = 0.05  # m: a wall this close to a room's corner reaches it
 WINDOW_FILL, WINDOW_LINE = "#9fd3f0", "#3b7bb0"
 DOOR_FILL, DOOR_LINE = "#a8744a", "#5c3b1e"
 ROOF_FILL, ROOF_LINE = "#9c7b6b", "#4e342e"
-# Face outlines when there is no solid wall fill: missing exterior, open
-# neighbour (no wall), and implied neighbour (beside, wall not typed yet).
-MISSING_LINE, MISSING_DASH = "#b0a58c", "4 3"
-OPEN_LINE, OPEN_DASH = "#78909c", "1.5 3.5"
-IMPLIED_LINE, IMPLIED_DASH = "#5d5346", "7 3 1.5 3"
+# Hidden edges: each floor's outline drawn again, dashed, over the walls (the
+# ``hidden`` layer). Where an edge is in sight it lies on its own solid line and
+# looks solid; where a wall is in front of it, the dashes show through. A face
+# open to a neighbour (no wall) has its top edge dashed the same way.
+HIDDEN_LINE, HIDDEN_DASH = FLOOR_LINE, "3 2"
+# the top edge of a face with no wall typed yet (a neighbour beside it or not)
+MISSING_LINE = "#b0a58c"
 # the way into a room from each face, along the house grid
 INWARD = {"S": (0.0, 1.0), "N": (0.0, -1.0), "W": (1.0, 0.0), "E": (-1.0, 0.0)}
 ACROSS = 0.3  # m past a wall two rooms share: a point that says the way across it
@@ -165,7 +170,10 @@ Point = tuple[float, float, float]  # metres in the house grid
 
 
 class Poly(NamedTuple):
-    """A flat shape: its corners, fill, outline and layer."""
+    """A flat shape: its corners, fill, outline and layer.
+
+    Not ``closed``, it is a line through its points (a face's top edge).
+    """
 
     points: list[Point]
     fill: str
@@ -173,7 +181,8 @@ class Poly(NamedTuple):
     opacity: float = 1.0
     dashed: bool = False
     layer: str = "rooms"
-    dasharray: str = MISSING_DASH
+    dasharray: str = HIDDEN_DASH
+    closed: bool = True
 
 
 class Run(NamedTuple):
@@ -982,6 +991,50 @@ def _outline(
     )
 
 
+def _top_edge(
+    box: Box, face: str, start: float, end: float, stroke: str, dash: str = ""
+) -> Poly:
+    """The top edge of a face stretch with no wall, solid or ``dash``: no ends,
+    so no line runs down the face where one stretch meets the next."""
+    return Poly(
+        [_on_face(box, face, start, box.height), _on_face(box, face, end, box.height)],
+        "none",
+        stroke,
+        1.0,
+        bool(dash),
+        dasharray=dash,
+        closed=False,
+    )
+
+
+def _hidden_line(points: list[Point]) -> Poly:
+    """A dashed line on the ``hidden`` layer (see ``HIDDEN_DASH``)."""
+    return Poly(
+        points, "none", HIDDEN_LINE, 1.0, True, "hidden", HIDDEN_DASH, closed=False
+    )
+
+
+def _upright(box: Box, face: str, along: float) -> Poly:
+    """The vertical edge of a face at ``along``, floor to ceiling, as a hidden line."""
+    return _hidden_line(
+        [_on_face(box, face, along, 0.0), _on_face(box, face, along, box.height)]
+    )
+
+
+def _hidden(box: Box) -> list[Poly]:
+    """A room's floor outline and its corners' vertical edges, dashed, on the
+    ``hidden`` layer (see ``HIDDEN_DASH``)."""
+    floor = _floor(box)
+    return [
+        _hidden_line([*floor, floor[0]]),
+        *(
+            _upright(box, face, along)
+            for face in ("S", "N")
+            for along in (0.0, box.width)
+        ),
+    ]
+
+
 def _add_room(
     scene: Scene,
     box: Box,
@@ -1010,17 +1063,19 @@ def _add_room(
     face and the stretch of it to draw on (see ``_shared_face``). ``links`` are
     same-floor neighbour stretches with no typed internal wall: each
     ``(face, start, end, kind)`` where ``kind`` is ``open`` or ``implied``. A
-    typed internal wall is solid; an open neighbour is dotted; an implied
-    neighbour (beside, wall not typed) is dash-dotted; any leftover stretch is
-    dashed as a missing exterior. ``against`` are the stretches
-    ``(face, start, end)`` with anything at all against them (a room that is
-    not linked, a hallway no room was given): an outside wall goes clear of
+    typed internal wall is solid; an open neighbour is its top edge dashed (see
+    ``HIDDEN_DASH``); an implied neighbour (beside, wall not typed) and any
+    leftover stretch (a missing exterior) are its top edge in ``MISSING_LINE``.
+    ``against`` are the stretches ``(face, start, end)`` with anything at all
+    against them (a room that is not linked, a hallway no room was given): an outside wall goes clear of
     those too, when there is room.
     """
     defaults = defaults or {}
     # an upper floor is see-through, so the room below shows through it
     floor_opacity = 0.7 if box.z > 0 else 1.0
     scene.polygons.append(Poly(_floor(box), FLOOR_FILL, FLOOR_LINE, floor_opacity))
+    if not scene.top_down:  # from above, nothing stands in front of a floor
+        scene.polygons.extend(_hidden(box))
     heights = PLAN_HEIGHTS or not scene.top_down
     key = DIMS_KEY if heights else DIMS_KEY_PLAN
     if key not in scene.notes:  # the letters on the drawing are explained once
@@ -1032,6 +1087,8 @@ def _add_room(
         scene.polygons.append(
             Poly(_floor(wing_box), FLOOR_FILL, FLOOR_LINE, floor_opacity)
         )
+        if not scene.top_down:
+            scene.polygons.extend(_hidden(wing_box))
         # no line where it runs on into what it is against, or into a wing
         # that steps out from it
         stepped = [on for _, base, on in wing_boxes if base == number and on]
@@ -1053,12 +1110,14 @@ def _add_room(
                     continue
                 if item.open_link:
                     scene.polygons.append(
-                        _outline(wing_box, face, start, end, OPEN_LINE, OPEN_DASH)
+                        _top_edge(wing_box, face, start, end, HIDDEN_LINE, HIDDEN_DASH)
                     )
                 else:
                     if item.thickness_m and (lone or item.area_id == box.area):
                         scene.polygons.extend(
-                            _slab(wing_box, face, start, end, item.thickness_m, scene.view)
+                            _slab(
+                                wing_box, face, start, end, item.thickness_m, scene.view
+                            )
                         )
                     elif not item.thickness_m:
                         quad = _quad(wing_box, face, start, end, 0.0, wing_box.height)
@@ -1108,19 +1167,17 @@ def _add_room(
         stretches = _wall_stretches(by_face[face], span, taken)
         walled = [(s, e) for _, s, e in stretches] + solid
         neighbour = opened + open_links + implied
-        for start, end in _gaps(walled + neighbour, span):
-            scene.polygons.append(
-                _outline(box, face, start, end, MISSING_LINE, MISSING_DASH)
-            )
+        for start, end in _gaps(walled + neighbour, span) + implied:
+            scene.polygons.append(_top_edge(box, face, start, end, MISSING_LINE))
         for start, end in opened + open_links:
-            scene.polygons.append(_outline(box, face, start, end, OPEN_LINE, OPEN_DASH))
-        for start, end in implied:
             scene.polygons.append(
-                _outline(box, face, start, end, IMPLIED_LINE, IMPLIED_DASH)
+                _top_edge(box, face, start, end, HIDDEN_LINE, HIDDEN_DASH)
             )
         for wall, start, end in stretches:
             outline = _quad(box, face, start, end, 0.0, box.height)
             scene.polygons.append(Poly(outline, WALL_FILL, WALL_LINE, opacity))
+            if not scene.top_down:  # its ends, where a wall in front hides them
+                scene.polygons.extend(_upright(box, face, at) for at in (start, end))
             wins = parts.windows.get(wall.id, [])
             drs = parts.doors.get(wall.id, [])
             openings = _openings(box, face, wins, drs, start, end)
@@ -1148,7 +1205,13 @@ def _add_room(
                         )
                         scene.polygons.extend(
                             _slab(
-                                box, face, start, end, item.thickness_m, scene.view, grow
+                                box,
+                                face,
+                                start,
+                                end,
+                                item.thickness_m,
+                                scene.view,
+                                grow,
                             )
                         )
                     continue
@@ -2555,8 +2618,11 @@ def render(scene: Scene, width: int = 900) -> str:
         return project(point, view, top_down)
 
     def upright(poly: Poly) -> bool:
-        """A wall, window or door: not all at one height, a line from above."""
-        return len({round(p[2], 6) for p in poly.points}) > 1
+        """A wall, window or door: not all at one height, a line from above.
+
+        A face's top edge (not ``closed``) stands for its face, so counts too.
+        """
+        return not poly.closed or len({round(p[2], 6) for p in poly.points}) > 1
 
     polygons = scene.polygons
     if top_down:
@@ -2612,13 +2678,15 @@ def render(scene: Scene, width: int = 900) -> str:
         x, y = on_page(point)
         return f"{pads[0] + (x - left) * scale:.1f},{pads[1] + (y - top) * scale:.1f}"
 
-    # the order the layers are drawn in: the roofs over the rooms and runs
-    layers: dict[str, list[str]] = {"rooms": [], "runs": [], "roofs": []}
+    # the order the layers are drawn in: the hidden edges over the rooms' walls,
+    # and the roofs over the rooms and runs
+    layers: dict[str, list[str]] = {"rooms": [], "hidden": [], "runs": [], "roofs": []}
     for poly in polygons:
         dash = f' stroke-dasharray="{poly.dasharray}"' if poly.dashed else ""
         stroke = TOP_WALL_WIDTH if top_down and upright(poly) else 1.2
+        shape = "polygon" if poly.closed else "polyline"
         layers.setdefault(poly.layer, []).append(
-            f'<polygon points="{" ".join(at(p) for p in poly.points)}" '
+            f'<{shape} points="{" ".join(at(p) for p in poly.points)}" '
             f'fill="{poly.fill}" fill-opacity="{poly.opacity}" '
             f'stroke="{poly.stroke}" stroke-width="{stroke:g}"{dash}/>'
         )
@@ -3138,15 +3206,19 @@ def room_svg(
     missing = _dashed_faces(box, rotation, parts, inside, links)
     if missing:
         scene.notes.append(
-            "Dashed faces have no wall part yet: " + ", ".join(missing) + "."
+            "Faces drawn as a thin top edge have no wall part yet: "
+            + ", ".join(missing)
+            + "."
         )
     if any(kind == "open" for *_, kind in links) or any(
         item.open_link for item, *_ in inside if item.kind == INTERNAL_WALL
     ):
-        scene.notes.append("Dotted faces are open (no wall) to a neighbour.")
+        scene.notes.append(
+            "Faces with a dashed top edge are open (no wall) to a neighbour."
+        )
     if any(kind == "implied" for *_, kind in links):
         scene.notes.append(
-            "Dash-dotted faces share a neighbour with no internal wall typed yet."
+            "A thin top edge beside a neighbour: no internal wall typed yet."
         )
     scene.notes.append(
         f"{_looking(view, top_down)} Windows and doors (brown) sit centred, "

@@ -21,10 +21,9 @@ from custom_components.house_structure.constants import (
 )
 from custom_components.house_structure.drawing import (
     _PLACED,
-    IMPLIED_DASH,
+    HIDDEN_DASH,
     INNER_WALL,
     LARGE_TEXT,
-    OPEN_DASH,
     OPENING_FILL,
     OPENING_GAP,
     OUTLINE_COLOUR,
@@ -76,7 +75,10 @@ FLOOR = 'fill="#f3efe6"'
 WALL_FILL = 'fill="#e2d3ae"'
 INSIDE_FILL = 'fill="#cfdcd6"'  # a wall between two rooms
 INSIDE_TOP = 'fill="#e3ece8"'  # the top of a wall with a thickness
-DASHED = 'stroke-dasharray="4 3"'
+# a face's top edge with no wall typed yet (``MISSING_LINE``)
+MISSING_EDGE = 'stroke="#b0a58c"'
+# a face's top edge open to a neighbour: a dashed line, not a closed shape
+OPEN_EDGE = re.compile(r'<polyline [^>]*stroke-dasharray="3 2"')
 
 
 def _elements(*raws: Raw, house: dict = HOUSE):
@@ -130,18 +132,21 @@ def test_a_room_with_four_walls_draws_a_floor_and_four_faces():
     svg = room_svg(elements, HOUSE, "kitchen")
     assert svg.count(FLOOR) == 1
     assert svg.count(WALL_FILL) == 4
-    assert svg.count(DASHED) == 0
+    assert svg.count(MISSING_EDGE) == 0
 
 
-def test_a_face_with_no_wall_part_is_dashed():
+def test_a_face_with_no_wall_part_is_a_thin_top_edge():
     elements = _elements(
         _room("hall", width_m=4.0, depth_m=3.0, height_m=2.4),
         _wall("s", "hall", "S"),
     )
     svg = room_svg(elements, HOUSE, "hall")
     assert svg.count(WALL_FILL) == 1
-    assert svg.count(DASHED) == 3
-    assert "Dashed faces have no wall part yet: N, E, W." in svg
+    assert svg.count(MISSING_EDGE) == 3
+    # each is a line along the top, with no ends running down the face
+    edges = re.findall(rf'<polyline points="([^"]*)"[^>]*{MISSING_EDGE}', svg)
+    assert [len(points.split()) for points in edges] == [2, 2, 2]
+    assert "Faces drawn as a thin top edge have no wall part yet: N, E, W." in svg
 
 
 def test_a_window_is_centred_on_its_wall():
@@ -1056,6 +1061,24 @@ def test_a_room_from_above_draws_its_walls_over_its_floor():
     assert 'stroke-width="3"' in svg  # the wall, a thick line from above
 
 
+def test_floors_outlines_show_dashed_through_the_walls():
+    elements = _elements(
+        _room("kitchen", width_m=4.0, depth_m=3.0),
+        _wall("w-south", "kitchen", "S"),
+    )
+    svg = house_svg(elements, HOUSE)
+    hidden = svg[svg.index('data-layer="hidden"') :].split("</g>")[0]
+    assert f'stroke-dasharray="{HIDDEN_DASH}"' in hidden
+    # the floor's outline, then the room's four vertical corner edges and the
+    # south wall's two ends, each floor to ceiling
+    lines = re.findall(r'<polyline points="([^"]*)"', hidden)
+    assert [len(points.split()) for points in lines] == [5, 2, 2, 2, 2, 2, 2]
+    # drawn over the walls, so a wall in front does not cover the dashes
+    assert svg.index(WALL_FILL) < svg.index('data-layer="hidden"')
+    # from above nothing stands in front of a floor
+    assert 'data-layer="hidden"' not in house_svg(elements, HOUSE, top_down=True)
+
+
 def test_one_floor_draws_the_same_apart_or_together():
     elements = _elements(_room("kitchen", width_m=4.0, depth_m=3.0, x_m=0.0, y_m=0.0))
     assert house_svg(elements, HOUSE, exploded=True) == house_svg(elements, HOUSE)
@@ -1175,8 +1198,8 @@ def test_several_rooms_share_one_face_with_an_outside_stretch():
     assert (
         svg.count(WALL_FILL) + svg.count(INSIDE_FILL) >= 5
     )  # outside walls + solid wall to bath
-    assert f'stroke-dasharray="{OPEN_DASH}"' in svg  # open to the landing
-    assert "Dotted faces are open" in svg
+    assert OPEN_EDGE.search(svg)  # open to the landing
+    assert "Faces with a dashed top edge are open" in svg
 
 
 def test_linked_component_is_seeded_without_a_band_gap():
@@ -1400,7 +1423,7 @@ def test_a_short_outside_wall_is_drawn_its_length_and_the_rest_is_dashed():
     svg = room_svg(elements, HOUSE, "kitchen")
     assert svg.count(WALL_FILL) == 1
     # N, S and W have no wall; the east face's last 1.5 m has none either
-    assert svg.count(DASHED) == 4
+    assert svg.count(MISSING_EDGE) == 4
 
 
 def test_walls_on_one_face_follow_each_other_and_the_gap_is_dashed():
@@ -1604,7 +1627,7 @@ def test_an_internal_wall_is_drawn_from_both_rooms_even_without_a_door():
         svg = room_svg(elements, HOUSE, area)
         assert "not drawn" not in svg
         assert svg.count(INSIDE_FILL) == 1  # the shared wall
-        assert svg.count(DASHED) == 3  # its other three faces
+        assert svg.count(MISSING_EDGE) == 3  # its other three faces
 
 
 def test_rooms_measured_into_each_other_share_a_wall_though_they_overlap():
@@ -1681,7 +1704,7 @@ def test_two_closed_thick_walls_meeting_in_a_corner_make_it_solid():
     assert _corners(box, "E", 0.0, 3.0, 0.3, [(thin, "N", 0.0, 4.0)]) == (0.0, INNER_WALL)
 
 
-def test_an_open_internal_wall_is_dotted_not_solid():
+def test_an_open_internal_wall_is_a_dashed_top_edge_not_solid():
     elements = _elements(
         _room("kitchen", width_m=4.0, depth_m=3.0, height_m=2.4, x_m=0.0, y_m=0.0),
         _room("landing", width_m=2.0, depth_m=3.0, height_m=2.4, x_m=4.0, y_m=0.0),
@@ -1694,11 +1717,11 @@ def test_an_open_internal_wall_is_dotted_not_solid():
     )
     svg = room_svg(elements, HOUSE, "kitchen")
     assert WALL_FILL not in svg
-    assert f'stroke-dasharray="{OPEN_DASH}"' in svg
-    assert "Dotted faces are open" in svg
+    assert OPEN_EDGE.search(svg)
+    assert "Faces with a dashed top edge are open" in svg
 
 
-def test_an_implied_neighbour_is_dash_dotted():
+def test_an_implied_neighbour_is_a_thin_top_edge():
     elements = _elements(
         _room("a", width_m=3.0, depth_m=3.0, height_m=2.4, x_m=0.0, y_m=0.0),
         _room(
@@ -1712,11 +1735,11 @@ def test_an_implied_neighbour_is_dash_dotted():
         ),
     )
     svg = room_svg(elements, HOUSE, "a")
-    assert f'stroke-dasharray="{IMPLIED_DASH}"' in svg
-    assert svg.count(DASHED) == 3  # the other three faces stay missing
-    assert "Dash-dotted faces share a neighbour" in svg
-    # the neighbour's face is not dashed, so the note leaves it out
-    assert "Dashed faces have no wall part yet: N, S, W." in svg
+    # drawn as a missing wall is, with the other three faces
+    assert svg.count(MISSING_EDGE) == 4
+    assert "A thin top edge beside a neighbour" in svg
+    # the neighbour's face is noted apart, so this note leaves it out
+    assert "Faces drawn as a thin top edge have no wall part yet: N, S, W." in svg
 
 
 def test_a_neighbour_is_not_seated_on_a_full_outside_wall():
