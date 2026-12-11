@@ -2741,12 +2741,12 @@ def render(scene: Scene, width: int = 900) -> str:
     # text in data-note, so the page can show the captions as its own text
     notes = list(scene.notes)
     footnotes = {label.note for label in scene.labels}
-    if "a" in footnotes:
-        notes.append(SIZE_NOTE)
-    if "b" in footnotes:
-        notes.append(DEFAULT_NOTE)
-    if "c" in footnotes:
-        notes.append(WORKED_NOTE)
+    marked = [
+        note
+        for key, note in (("a", SIZE_NOTE), ("b", DEFAULT_NOTE), ("c", WORKED_NOTE))
+        if key in footnotes
+    ]
+    notes.extend(marked)
     wrapped = [textwrap.wrap(note, CAPTION_CHARS) or [""] for note in notes]
     total = draw_h + LINE * sum(len(parts) for parts in wrapped) + 10
     captions = []
@@ -2757,8 +2757,10 @@ def render(scene: Scene, width: int = 900) -> str:
             f"{escape(part, quote=False)}</tspan>"
             for i, part in enumerate(parts)
         )
+        # the footnotes (a, b, c) are shown by the page; the other notes go under a dropdown
+        footnote = ' data-footnote="true"' if note in marked else ""
         captions.append(
-            f'<text x="{MARGIN}" y="{y:.0f}" fill="#444444" '
+            f'<text x="{MARGIN}" y="{y:.0f}" fill="#444444"{footnote} '
             f'data-note="{escape(note, quote=True)}">{spans}</text>'
         )
         y += LINE * len(parts)
