@@ -762,7 +762,7 @@ function drawEquipment() {
     parts.push(el("div", { class: "part" }, el("h3", {}, f.title),
       row("Room", room(f.area_id)),
       row("Input, high", `${fmt(f.input_high_w / W_PER_BTUH)} BTU/h (${fmt(f.input_high_w / 1000, 1)} kW)`),
-      row("Input, low", f.input_low_w ? `${fmt(f.input_low_w / W_PER_BTUH)} BTU/h` : "one stage"),
+      row("Input, low", f.input_low_w ? `${fmt(f.input_low_w / W_PER_BTUH)} BTU/h (${fmt(f.input_low_w / 1000, 1)} kW)` : "one stage"),
       row("AFUE", f.afue ? fmt(f.afue * 100, 1, "%") : "not given"),
       row("Blower", blower(f.blower))));
   }
