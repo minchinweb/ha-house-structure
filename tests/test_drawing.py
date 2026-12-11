@@ -1419,6 +1419,34 @@ def test_a_gable_meets_at_the_ridge_and_has_its_two_ends():
     assert layer.count(WALL_FILL) == 2
 
 
+def test_a_roof_covers_a_rooms_wing_and_its_ridge_is_down_the_middle_of_both():
+    elements = _elements(
+        _room(
+            "loft",
+            width_m=6.0,
+            depth_m=4.0,
+            x_m=0.0,
+            y_m=0.0,
+            height_m=2.4,
+            wing_width_m=2.0,
+            wing_depth_m=4.0,
+            wing_face="N",
+        ),
+        _roof("s", ["loft"], "S", pitch=45.0),
+        _roof("n", ["loft"], "N", pitch=45.0),
+    )
+    layer = _roofs_layer(house_svg(elements, HOUSE))
+    bare = _elements(
+        _room("loft", width_m=6.0, depth_m=4.0, x_m=0.0, y_m=0.0, height_m=2.4),
+        _roof("s", ["loft"], "S", pitch=45.0),
+        _roof("n", ["loft"], "N", pitch=45.0),
+    )
+    # the room and wing are 8 m deep together, so the ridge is 4 m up, not 2 m:
+    # a roof over the room alone would be lower and would leave the wing bare
+    assert layer != _roofs_layer(house_svg(bare, HOUSE))
+    assert layer.count("<polygon") >= 4  # two slopes and the gable ends
+
+
 def test_one_roof_over_two_rooms_has_no_gable_between_them():
     elements = _elements(
         _room("office", width_m=4.0, depth_m=4.0, x_m=0.0, y_m=0.0),

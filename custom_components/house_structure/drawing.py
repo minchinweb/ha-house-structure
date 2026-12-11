@@ -2365,10 +2365,14 @@ def _add_roofs(
     order = {face: i for i, face in enumerate(face_order(scene.view))}
     near = near_faces(scene.view)
 
-    def roof_goes_on(box: Box, end: str, roof: Element) -> bool:
-        """Whether the room beyond this end is under the same roof (no gable)."""
+    def roof_goes_on(box: Box, part: Box, end: str, roof: Element) -> bool:
+        """Whether the room beyond this end of the part is under the same roof
+        (no gable), or the room's next part is there."""
         for other in boxes:
-            shared = _shared_face(box, other) if other.area != box.area else None
+            if other.area == box.area:
+                shared = None
+            else:
+                shared = _shared_face(part, other)
             if shared and shared[0] == end and other.area in roof.area_ids:
                 return True
         return False
@@ -2378,45 +2382,106 @@ def _add_roofs(
         roofs = faces_by_area.get(box.area, [])
         faces = {face for _, face in roofs}
         top = box.height
+        parts = _parts_of(box)
+        # the roof covers the room with its wings: its ridge is down the middle
+        # of all of them, and each part is under the slopes where it is
+        lows = {0: min(p.x for p in parts), 1: min(p.y for p in parts)}
+        highs = {
+            0: max(p.x + p.width for p in parts),
+            1: max(p.y + p.depth for p in parts),
+        }
         for roof, face in roofs:
             gable = OPPOSITE[face] in faces
-            across = box.depth if face in ("S", "N") else box.width
+            axis = 1 if face in ("S", "N") else 0  # the way the roof rises
+            low, high = lows[axis], highs[axis]
+            across = high - low
             run = across / 2 if gable else across
-            rise = run * math.tan(math.radians(roof.plane.tilt))
-            ix, iy = INWARD[face]
-            length = _span(box, face)
-            eave = [_on_face(box, face, 0.0, top), _on_face(box, face, length, top)]
-            ridge = [
-                (x + ix * run, y + iy * run, z + rise) for x, y, z in reversed(eave)
-            ]
-            slope = Poly([*eave, *ridge], ROOF_FILL, ROOF_LINE, 0.92, layer="roofs")
-            middle = [
-                sum(p[i] for p in slope.points) / len(slope.points) for i in range(3)
-            ]
-            scene.labels.append(
-                _r_label(
-                    tuple(middle),
-                    roof.r_value_si,
-                    unit,
-                    defaults.get("roof_r"),
-                    "roofvalues",
+            tilt = math.tan(math.radians(roof.plane.tilt))
+
+            def at(along: float, d: float, z: float, face=face, low=low, high=high):
+                """A point ``d`` in from the eave of the roof, ``along`` it."""
+                if face == "S":
+                    return along, low + d, z
+                if face == "N":
+                    return along, high - d, z
+                if face == "W":
+                    return low + d, along, z
+                return high - d, along, z
+
+            def reach(part: Box, face=face, axis=axis, low=low, high=high):
+                start = part.y if axis else part.x
+                end = start + (part.depth if axis else part.width)
+                if face in ("S", "W"):
+                    return start - low, end - low
+                return high - end, high - start
+
+            best, best_area = None, -1.0
+            for part in parts:
+                d0, d1 = reach(part)
+                d0, d1 = max(d0, 0.0), min(d1, run)
+                if d1 <= d0:
+                    continue
+                a0 = part.x if axis else part.y
+                a1 = a0 + (part.width if axis else part.depth)
+                z = box.z + top
+                slope = Poly(
+                    [
+                        at(a0, d0, z + d0 * tilt),
+                        at(a1, d0, z + d0 * tilt),
+                        at(a1, d1, z + d1 * tilt),
+                        at(a0, d1, z + d1 * tilt),
+                    ],
+                    ROOF_FILL,
+                    ROOF_LINE,
+                    0.92,
+                    layer="roofs",
                 )
-            )
-            key = _depth_key(box, scene.view)
-            shapes.append((key, order[face], slope))
-            # each gable end once: from the south or west roof of the pair
-            if gable and face in ("S", "W"):
+                if (a1 - a0) * (d1 - d0) > best_area:
+                    best, best_area = slope, (a1 - a0) * (d1 - d0)
+                shapes.append((_depth_key(box, scene.view), order[face], slope))
+                # each gable end once: from the south or west roof of the pair
+                if not gable or face not in ("S", "W"):
+                    continue
                 for end in ("W", "E") if face == "S" else ("S", "N"):
-                    if roof_goes_on(box, end, roof):
+                    if roof_goes_on(box, part, end, roof) or any(
+                        other is not part
+                        and (shared := _shared_face(part, other))
+                        and shared[0] == end
+                        for other in parts
+                    ):
                         continue
-                    middle = _span(box, end) / 2
-                    peak = _on_face(box, end, middle, top + rise)
-                    sides = [_on_face(box, end, 0.0, top), peak]
-                    sides.append(_on_face(box, end, _span(box, end), top))
+                    edge = {"W": part.x, "E": part.x + part.width}.get(
+                        end, part.y if end == "S" else part.y + part.depth
+                    )
+                    d_lo, d_hi = reach(part)
+                    d_lo, d_hi = max(d_lo, 0.0), min(d_hi, across)
+                    ridge_d = across / 2
+                    profile = [d_lo]
+                    if d_lo < ridge_d < d_hi:
+                        profile.append(ridge_d)
+                    profile.append(d_hi)
+                    sides = [
+                        at(edge, d_lo, z),
+                        *(at(edge, d, z + tilt * min(d, across - d)) for d in profile),
+                        at(edge, d_hi, z),
+                    ]
                     gable_end = Poly(sides, WALL_FILL, WALL_LINE, 0.9, layer="roofs")
                     # a far end faces away: behind the slopes, which hide it
                     rank = len(order) if end in near else -1
-                    shapes.append((key, rank, gable_end))
+                    shapes.append((_depth_key(box, scene.view), rank, gable_end))
+            if best is not None:
+                middle = [
+                    sum(p[i] for p in best.points) / len(best.points) for i in range(3)
+                ]
+                scene.labels.append(
+                    _r_label(
+                        tuple(middle),
+                        roof.r_value_si,
+                        unit,
+                        defaults.get("roof_r"),
+                        "roofvalues",
+                    )
+                )
     for *_, poly in sorted(shapes, key=lambda s: (s[0], s[1])):
         scene.polygons.append(poly)
 
