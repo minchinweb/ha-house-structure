@@ -160,7 +160,7 @@ async def test_equipment_is_published_and_shown(
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY, result
-    await _add(hass, entry_id, "air_conditioner", {"tons": 2})
+    await _add(hass, entry_id, "air_conditioner", {"tons": "2"})
     await _add(hass, entry_id, "building", {"area_ids": [house["garage"].id]})
     assert len(events) == 3
 

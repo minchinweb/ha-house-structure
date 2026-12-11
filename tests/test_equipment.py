@@ -67,13 +67,47 @@ def test_the_blower_curve_carries_its_units():
 
 
 def test_an_air_conditioner_in_tons():
-    form = {"area_id": "basement", "tons": 2.5, "sensible_btuh": 22000}
+    form = {"area_id": "basement", "tons": "2.5 tons", "sensible_btuh": "22000 BTU/h"}
     data = air_conditioner_from_form(form)
     assert data["total_w"] == pytest.approx(2.5 * TON_TO_W)
     assert air_conditioner_to_form(data) == form
     with pytest.raises(FieldError) as err:
-        air_conditioner_from_form({"tons": 1, "sensible_btuh": 13000})
+        air_conditioner_from_form({"tons": "1", "sensible_btuh": "13000"})
     assert err.value.field == "sensible_btuh"
+
+
+def test_a_capacity_with_no_unit_is_tons_or_btu_per_hour():
+    assert air_conditioner_from_form({"tons": "2"})["total_w"] == pytest.approx(
+        2 * TON_TO_W
+    )
+    assert air_conditioner_from_form({"tons": "24000"})["total_w"] == pytest.approx(
+        24000 * BTU_H_TO_W
+    )
+
+
+def test_a_capacity_with_a_unit_is_that_unit():
+    assert air_conditioner_from_form({"tons": "10.5 kW"})["total_w"] == pytest.approx(
+        10_500
+    )
+    assert air_conditioner_from_form({"tons": "36000 btu/h"})[
+        "total_w"
+    ] == pytest.approx(36000 * BTU_H_TO_W)
+    assert air_conditioner_from_form({"tons": "5000 W"})["total_w"] == pytest.approx(5000)
+    with pytest.raises(FieldError) as err:
+        air_conditioner_from_form({"tons": "3 cfm"})
+    assert err.value.field == "tons"
+
+
+def test_a_capacity_may_have_commas_between_thousands():
+    data = air_conditioner_from_form({"tons": "36,000 BTU/h", "sensible_btuh": "9,000 W"})
+    assert data["sensible_w"] == pytest.approx(9000)
+    assert data["total_w"] == pytest.approx(36000 * BTU_H_TO_W)
+    assert air_conditioner_from_form({"tons": "24,000"})["total_w"] == pytest.approx(
+        24000 * BTU_H_TO_W
+    )
+    with pytest.raises(FieldError) as err:
+        air_conditioner_from_form({"tons": "1,2"})
+    assert err.value.field == "tons"
 
 
 def test_a_building_needs_its_rooms():

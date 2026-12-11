@@ -1171,8 +1171,8 @@ def _equipment_schema(kind: str, house: dict) -> vol.Schema:
             {
                 **name,
                 vol.Optional("area_id"): _AREA,
-                vol.Required("tons"): _number("tons"),
-                vol.Optional("sensible_btuh"): _number("BTU/h"),
+                vol.Required("tons"): _TEXT,
+                vol.Optional("sensible_btuh"): _TEXT,
             }
         )
     return vol.Schema(

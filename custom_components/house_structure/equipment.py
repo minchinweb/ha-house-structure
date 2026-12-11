@@ -8,7 +8,7 @@ against the furnace and air conditioner, and treats a detached building's
 rooms as a separate load.
 
 A furnace is typed in BTU/h input per stage, its AFUE in percent and its
-blower curve as text; an air conditioner in tons and sensible BTU/h. They are
+blower curve as text; an air conditioner in tons, BTU/h or kW. They are
 stored in SI (W, m³/s and Pa) with the typed text kept for the form. Standard
 library only.
 """
@@ -85,6 +85,45 @@ def _positive(form: dict, key: str) -> float | None:
     return value
 
 
+CAPACITY_UNITS = {
+    "ton": TON_TO_W,
+    "tons": TON_TO_W,
+    "btu/h": BTU_H_TO_W,
+    "btuh": BTU_H_TO_W,
+    "kw": 1000.0,
+    "w": 1.0,
+}
+
+
+def parse_capacity(text: str, field: str) -> float:
+    """A cooling capacity in W from what was typed.
+
+    A unit given is that unit: ``3 tons``, ``36000 BTU/h``, ``10.5 kW``,
+    ``5000 W``. Thousands may be separated by commas: ``36,000 BTU/h``. Without
+    a unit, 100 or less is tons and more than 100 is BTU/h.
+
+    Raises:
+        FieldError: The text is not a capacity.
+    """
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)  # 36,000 is 36000
+    number, unit = _number_unit(text, field)
+    if not unit:
+        unit = "tons" if number <= 100 else "btu/h"
+    if unit not in CAPACITY_UNITS:
+        raise FieldError(field, f"unknown capacity unit {unit!r}")
+    return number * CAPACITY_UNITS[unit]
+
+
+def _capacity(form: dict, key: str) -> float | None:
+    value = form.get(key)
+    if value in (None, ""):
+        return None
+    watts = parse_capacity(str(value), key)
+    if watts <= 0:
+        raise FieldError(key, "must be more than zero")
+    return watts
+
+
 def furnace_from_form(form: dict) -> dict:
     """A furnace's stored settings from its form.
 
@@ -134,17 +173,17 @@ def air_conditioner_from_form(form: dict) -> dict:
     Raises:
         FieldError: A value can't be used.
     """
-    tons = _positive(form, "tons")
-    if tons is None:
+    total_w = _capacity(form, "tons")
+    if total_w is None:
         raise FieldError("tons", "give the air conditioner's size")
-    data: dict = {"area_id": form.get("area_id") or None, "total_w": tons * TON_TO_W}
-    sensible = _positive(form, "sensible_btuh")
-    if sensible is not None:
-        if sensible * BTU_H_TO_W > data["total_w"]:
+    data: dict = {"area_id": form.get("area_id") or None, "total_w": total_w}
+    sensible_w = _capacity(form, "sensible_btuh")
+    if sensible_w is not None:
+        if sensible_w > total_w:
             raise FieldError(
                 "sensible_btuh", "the sensible part is more than the total"
             )
-        data["sensible_w"] = sensible * BTU_H_TO_W
+        data["sensible_w"] = sensible_w
     return data
 
 
@@ -152,9 +191,9 @@ def air_conditioner_to_form(data: dict) -> dict:
     """The air conditioner's form from its stored settings."""
     form: dict = {"area_id": data.get("area_id")}
     if data.get("total_w") is not None:
-        form["tons"] = round(data["total_w"] / TON_TO_W, 2)
+        form["tons"] = f"{round(data['total_w'] / TON_TO_W, 2):g} tons"
     if data.get("sensible_w") is not None:
-        form["sensible_btuh"] = round(data["sensible_w"] / BTU_H_TO_W)
+        form["sensible_btuh"] = f"{round(data['sensible_w'] / BTU_H_TO_W)} BTU/h"
     return {k: v for k, v in form.items() if v is not None}
 
 

@@ -758,13 +758,13 @@
           "data": {
             "name": "Name",
             "area_id": "Room its indoor coil is in (area)",
-            "tons": "Size (tons)",
-            "sensible_btuh": "Sensible capacity (BTU/h)"
+            "tons": "Total Size (tons)",
+            "sensible_btuh": "Sensible capacity (tons)"
           },
           "data_description": {
             "name": "Leave empty for 'Air conditioner'.",
             "area_id": "Optional: usually the furnace's room.",
-            "tons": "The nominal cooling capacity: 12,000 BTU/h per ton.",
+            "tons": "The nominal cooling capacity. Give a unit (3 tons, 36000 BTU/h or 10.5 kW), or leave it bare: 100 or less is tons, more than 100 is BTU/h.",
             "sensible_btuh": "Optional: the part that cools the air rather than drying it, from the expanded performance data. Without it, 75% of the total is used."
           }
         },
@@ -774,13 +774,13 @@
           "data": {
             "name": "Name",
             "area_id": "Room its indoor coil is in (area)",
-            "tons": "Size (tons)",
-            "sensible_btuh": "Sensible capacity (BTU/h)"
+            "tons": "Total Size (tons)",
+            "sensible_btuh": "Sensible capacity (tons)"
           },
           "data_description": {
             "name": "Leave empty for 'Air conditioner'.",
             "area_id": "Optional: usually the furnace's room.",
-            "tons": "The nominal cooling capacity: 12,000 BTU/h per ton.",
+            "tons": "The nominal cooling capacity. Give a unit (3 tons, 36000 BTU/h or 10.5 kW), or leave it bare: 100 or less is tons, more than 100 is BTU/h.",
             "sensible_btuh": "Optional: the part that cools the air rather than drying it, from the expanded performance data. Without it, 75% of the total is used."
           }
         }
