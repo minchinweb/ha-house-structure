@@ -1,7 +1,7 @@
 name: Test
 
-# Separate from the lint run (check.yml). Does nothing if the project has no
-# tests.
+# Separate from the formatting and lint run (format-check.yaml). Does nothing
+# if the project has no tests.
 
 on:
   push:
