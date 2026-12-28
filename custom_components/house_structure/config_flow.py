@@ -20,7 +20,8 @@ keeps every size. They are typed as text: a bare number is in the house's
 unit, and a number with a unit (``3.2 m``, ``12' 6"``, ``14 sq ft``) is in
 that one, whatever the house's.
 This module needs Home Assistant 2025.3 or later and is not covered by the
-unit tests; ``geometry.py`` and ``model.py`` are.
+unit tests; ``geometry.py`` and ``model.py`` are. Where each field goes on
+its form is in ``form_layout.py``.
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from homeassistant.config_entries import (
     ConfigSubentryFlow,
     SubentryFlowResult,
 )
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import selector
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -74,6 +76,7 @@ from .ducts import (
     parse_sections,
 )
 from .equipment import FORMS as EQUIPMENT_FORMS
+from .form_layout import HOUSE, LAYOUT, OPEN_SECTIONS, error_key, flat
 from .geometry import (
     FACE_NAMES,
     FACES,
@@ -98,7 +101,6 @@ _OUTLINE_VIEW = f"{OUTLINE}_view"
 NO_WING = "none"
 # a room's wings: the first, and a second (its fields start with ``wing2_``)
 WINGS = ("wing", "wing2")
-SECOND_WING = "wing2_"
 
 
 async def async_ensure_outline(hass) -> dict:
@@ -281,7 +283,44 @@ def _unit_label(unit: str) -> str:
     return "feet and inches (12' 6\")" if unit == FEET_INCHES else unit
 
 
-def _schema(kind: str, house: dict, hosts: list[dict]) -> vol.Schema:
+def _filled(marker: vol.Marker, value: Any) -> bool:
+    """Whether a field's value says something its blank or default does not."""
+    if value is False or value in (None, "", [], NO_WING):
+        return False
+    default = getattr(marker, "default", vol.UNDEFINED)
+    return default is vol.UNDEFINED or value != default()
+
+
+def _arrange(flow, kind: str, fields: dict, current: dict, errors: dict) -> vol.Schema:
+    """A form's fields in the order and sections of ``LAYOUT``, filled in with
+    ``current`` (flat, as ``form_layout.flat`` gives it).
+
+    A section starts closed unless it is one of ``OPEN_SECTIONS``, has a value
+    in it or has an error. Each section is filled in here, because
+    ``add_suggested_values_to_schema`` does not look inside sections in the
+    oldest Home Assistant supported.
+    """
+    markers = {str(marker): marker for marker in fields}
+    out: dict = {}
+    for name, keys in LAYOUT[kind]:
+        shown = [markers[key] for key in keys if key in markers]
+        group = flow.add_suggested_values_to_schema(
+            vol.Schema({marker: fields[marker] for marker in shown}), current
+        )
+        if name is None:
+            out.update(group.schema)
+            continue
+        is_open = (
+            name in OPEN_SECTIONS
+            or name in errors
+            or any(_filled(marker, current.get(str(marker))) for marker in shown)
+        )
+        out[vol.Required(name)] = section(group, {"collapsed": not is_open})
+    return vol.Schema(out)
+
+
+def _fields(kind: str, house: dict, hosts: list[dict]) -> dict:
+    """The fields of a part's form, in no particular order (see ``_arrange``)."""
     fields: dict = {}
     if kind in (WINDOW, DOOR):
         fields[vol.Required("host")] = selector.SelectSelector(
@@ -326,8 +365,6 @@ def _schema(kind: str, house: dict, hosts: list[dict]) -> vol.Schema:
         fields[vol.Required("pitch")] = _TEXT
         fields[vol.Optional("floor")] = _TEXT
     for size in _SIZES[kind]:
-        if size.startswith(SECOND_WING):  # after the first wing's fields
-            continue
         key = vol.Required(size) if kind == WINDOW else vol.Optional(size)
         fields[key] = _TEXT
     for position in (*_POSITIONS.get(kind, ()), *_DISTANCES.get(kind, ())):
@@ -340,8 +377,6 @@ def _schema(kind: str, house: dict, hosts: list[dict]) -> vol.Schema:
         rotation = float(house.get("rotation") or 0.0)
         fields[vol.Optional("wing_floor")] = _TEXT
         fields[vol.Optional("wing_face")] = _faces(rotation, none="No wing")
-        fields[vol.Optional("wing2_width")] = _TEXT
-        fields[vol.Optional("wing2_depth")] = _TEXT
         fields[vol.Optional("wing2_floor")] = _TEXT
         fields[vol.Optional("wing2_face")] = _faces(rotation, none="No wing")
         fields[vol.Optional("room_type", default="room")] = _choice(ROOM_TYPES)
@@ -354,7 +389,7 @@ def _schema(kind: str, house: dict, hosts: list[dict]) -> vol.Schema:
     if kind in (WALL, ROOF):
         fields[vol.Optional("facing")] = _number("°")
         fields[vol.Optional("shade_below")] = _number("°")
-    return vol.Schema(fields)
+    return fields
 
 
 def _size(size: str, value: Any, unit: str, power: int = 1) -> float:
@@ -623,6 +658,8 @@ class HouseStructureConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         problems: list[str] = []
+        if user_input is not None:
+            user_input = flat(user_input)
         if (
             step_id == "reconfigure"
             and user_input is not None
@@ -650,7 +687,7 @@ class HouseStructureConfigFlow(ConfigFlow, domain=DOMAIN):
             try:
                 data = _house(user_input)
             except FieldError as err:
-                errors[err.field] = f"invalid_{err.field}"
+                errors[error_key(HOUSE, err.field)] = f"invalid_{err.field}"
                 current = user_input
             else:
                 if step_id == "reconfigure":
@@ -662,24 +699,19 @@ class HouseStructureConfigFlow(ConfigFlow, domain=DOMAIN):
                     )
                     return self.async_abort(reason="reconfigure_successful")
                 return self.async_create_entry(title="House structure", data=data)
-        schema = vol.Schema(
-            {
-                vol.Optional("rotation"): _number("°"),
-                vol.Optional("preview", default=False): selector.BooleanSelector(),
-                vol.Optional("shade_below"): _number("°"),
-                vol.Required("unit"): _UNIT,
-                vol.Required("sky_source", default=OPEN_METEO): _SKY_SOURCE,
-                vol.Optional("sky_sensor"): _RADIATION,
-                vol.Optional("below_grade"): _TEXT,
-                vol.Optional("duct_sections"): _TEXT_LINES,
-                **{vol.Optional(key): _TEXT for key in PLENUM},
-                **(
-                    {vol.Optional("sheet"): _TEXT_LINES}
-                    if step_id == "reconfigure"
-                    else {}
-                ),
-            }
-        )
+        fields = {
+            vol.Required("unit"): _UNIT,
+            vol.Optional("rotation"): _number("°"),
+            vol.Optional("preview", default=False): selector.BooleanSelector(),
+            vol.Optional("below_grade"): _TEXT,
+            vol.Required("sky_source", default=OPEN_METEO): _SKY_SOURCE,
+            vol.Optional("sky_sensor"): _RADIATION,
+            vol.Optional("shade_below"): _number("°"),
+            **{vol.Optional(key): _TEXT for key in PLENUM},
+            vol.Optional("duct_sections"): _TEXT_LINES,
+        }
+        if step_id == "reconfigure":
+            fields[vol.Optional("sheet")] = _TEXT_LINES
         sheet_text = ""
         if step_id == "reconfigure":
             from .sheet_flow import export_sheet
@@ -687,7 +719,7 @@ class HouseStructureConfigFlow(ConfigFlow, domain=DOMAIN):
             sheet_text = export_sheet(self.hass, self._get_reconfigure_entry())
         return self.async_show_form(
             step_id=step_id,
-            data_schema=self.add_suggested_values_to_schema(schema, current),
+            data_schema=_arrange(self, HOUSE, fields, current, errors),
             description_placeholders={
                 "map": await self._map_text(current.get("rotation")),
                 "plan": self._plan_text(step_id),
@@ -1049,10 +1081,11 @@ class _PartFlow(ConfigSubentryFlow):
             return self.async_abort(reason="no_hosts")
         errors: dict[str, str] = {}
         if user_input is not None:
+            user_input = flat(user_input)
             try:
                 data = _from_form(self.kind, user_input, house)
             except FieldError as err:
-                errors[err.field] = f"invalid_{err.field}"
+                errors[error_key(self.kind, err.field)] = f"invalid_{err.field}"
             else:
                 if self.kind == ROOM and self._room_taken(data["area_id"], step_id):
                     errors["area_id"] = "room_exists"
@@ -1081,8 +1114,8 @@ class _PartFlow(ConfigSubentryFlow):
             current = user_input
         return self.async_show_form(
             step_id=step_id,
-            data_schema=self.add_suggested_values_to_schema(
-                _schema(self.kind, house, hosts), current
+            data_schema=_arrange(
+                self, self.kind, _fields(self.kind, house, hosts), current, errors
             ),
             description_placeholders={
                 "unit": _unit_label(house.get("unit", "m")),
@@ -1154,12 +1187,12 @@ class InternalWallFlow(_PartFlow):
 
 def _equipment_schema(kind: str, house: dict) -> vol.Schema:
     """The form for a furnace, an air conditioner or a detached building."""
-    name = {vol.Optional("name"): _TEXT}
+    name = {vol.Optional("name"): _TEXT}  # after the room, as on the other parts
     if kind == FURNACE:
         return vol.Schema(
             {
-                **name,
                 vol.Optional("area_id"): _AREA,
+                **name,
                 vol.Required("input_high_btuh"): _number("BTU/h"),
                 vol.Optional("input_low_btuh"): _number("BTU/h"),
                 vol.Optional("afue"): _number("%"),
@@ -1169,16 +1202,16 @@ def _equipment_schema(kind: str, house: dict) -> vol.Schema:
     if kind == AIR_CONDITIONER:
         return vol.Schema(
             {
-                **name,
                 vol.Optional("area_id"): _AREA,
+                **name,
                 vol.Required("tons"): _TEXT,
                 vol.Optional("sensible_btuh"): _TEXT,
             }
         )
     return vol.Schema(
         {
-            **name,
             vol.Required("area_ids"): _AREAS,
+            **name,
             vol.Optional("side"): _faces(float(house.get("rotation") or 0.0)),
             vol.Optional("gap"): _TEXT,
             vol.Optional("along"): _TEXT,

@@ -19,6 +19,14 @@ def test_english_matches_strings():
     assert "[%key:" not in (PKG / "strings.json").read_text(encoding="utf-8")
 
 
+def _text(form: dict, what: str) -> dict:
+    """A form's ``data`` or ``data_description``, its sections' included."""
+    out = dict(form.get(what, {}))
+    for section in form.get("sections", {}).values():
+        out.update(section.get(what, {}))
+    return out
+
+
 def test_every_part_has_its_forms():
     strings = _load("strings.json")
     for kind in (
@@ -56,8 +64,8 @@ def test_the_drawing_fields_are_labelled():
     for kind, (fields,) in steps.items():
         for step in ("user", "reconfigure"):
             form = strings["config_subentries"][kind]["step"][step]
-            assert set(fields) <= set(form["data"]), (kind, step)
-            assert set(fields) <= set(form["data_description"]), (kind, step)
+            assert set(fields) <= set(_text(form, "data")), (kind, step)
+            assert set(fields) <= set(_text(form, "data_description")), (kind, step)
     # the building form says where the building sits
     for step in ("user", "reconfigure"):
         form = strings["config_subentries"]["building"]["step"][step]
@@ -68,5 +76,6 @@ def test_the_drawing_fields_are_labelled():
     assert "invalid_gap" in errors and "invalid_along" in errors
     house = strings["config"]["step"]["user"]
     for key in ("plenum_x", "plenum_y", "plenum_z"):
-        assert key in house["data"] and key in house["data_description"]
+        assert key in _text(house, "data")
+        assert key in _text(house, "data_description")
         assert f"invalid_{key}" in strings["config"]["error"]

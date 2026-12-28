@@ -27,6 +27,8 @@ When something is missing, the form says so. A window that cannot find its wall,
 
 These fields are optional. Leave them blank until the basics work. Each one improves a number, not whether the sensors exist.
 
+Each form starts with what it needs. Most of the optional fields are in sections below that, such as **Below ground** or **Position on the plan** on a room. A section starts closed until something in it is filled in, so a closed one has nothing you have typed.
+
 - **Room:** volume (floor area times ceiling height is used), floor, below-ground depth, room type unless the room is a hallway or stairs.
 - **Walls and roofs:** R-value, facing, shade below, and the roof's floor.
 - **Windows:** glazing, frame, transmittance, blind and blind-closed share. The defaults are sensible.

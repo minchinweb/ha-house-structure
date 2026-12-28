@@ -17,63 +17,74 @@ import csv
 from dataclasses import dataclass
 import io
 
-# The columns, in the order they are written. Each is a form field of its part
+# The columns, in the order they are written, grouped as the forms are (see
+# ``form_layout.py``). Each is a form field of its part
 # (see ``config_flow.py``), with sizes in the house's unit, except ``id``, which
 # is the part's sub-entry id (a row with one changes that part), and ``kind``.
 COLUMNS = (
+    # what the part is, and where it goes
     "id",
     "kind",
     "name",
     "room_type",
-    "stairs_to",
     "area_id",
     "area_ids",
     "other_area_id",
     "host",
+    # which way it faces
     "face",
     "facing",
     "shade_below",
     "pitch",
-    "length",
+    # its size
+    "floor",
     "height",
-    "slope",
-    "eave",
     "width",
     "depth",
-    "floor",
+    "length",
+    "slope",
+    "eave",
     "volume",
+    "thickness",
+    "overlap",
+    "from_left",
+    # a room's neighbours
+    "beside",
+    "open",
+    "above",
+    "stairs_to",
+    # a room below ground
+    "below_ground",
     "below_grade",
+    # an L-shaped room's wings
+    "wing_face",
+    "wing_floor",
+    "wing_width",
+    "wing_depth",
+    "wing2_face",
+    "wing2_floor",
+    "wing2_width",
+    "wing2_depth",
+    # a room's position
     "x",
     "y",
     "level",
-    "wing_width",
-    "wing_depth",
-    "wing_floor",
-    "wing_face",
-    "wing2_width",
-    "wing2_depth",
-    "wing2_floor",
-    "wing2_face",
-    "below_ground",
-    "beside",
-    "above",
-    "open",
-    "overlap",
-    "thickness",
+    # glass, blinds and insulation
+    "glazing",
+    "frame",
     "transmittance",
     "blind",
     "blind_closed",
-    "glazing",
-    "frame",
     "r_imperial",
+    # a door's or window's contact
     "sensor",
+    # registers
     "climate",
     "fan",
-    "free_area_in2",
     "flow_cfm",
+    "free_area_in2",
     "duct",
     "upstream",
-    "from_left",
     "at_x",
     "at_y",
     "at_z",

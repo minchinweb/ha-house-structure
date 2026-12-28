@@ -5,62 +5,96 @@
         "title": "House Structure",
         "description": "Set the house once.\n\n{map}\n\n{plan}\n\nThen add its parts from the integration's page: each room's size, its outside walls and roofs, the windows in them, the walls between rooms, and the heating registers. Each part is a device in its room's area.\n\n{setup_guide}",
         "data": {
+          "unit": "Unit for sizes",
           "rotation": "House rotation (degrees)",
           "preview": "Redraw the map (does not save)",
-          "shade_below": "Shaded below sun elevation (degrees)",
-          "below_grade": "Basement wall depth below ground (default)",
-          "unit": "Unit for sizes",
-          "sky_source": "Sky source",
-          "sky_sensor": "Solar radiation sensor",
-          "duct_sections": "Shared duct sections (plenum and trunks)",
-          "plenum_x": "Plenum east of the house's south-west corner",
-          "plenum_y": "Plenum north of the house's south-west corner",
-          "plenum_z": "Plenum height above the ground"
+          "below_grade": "Basement wall depth below ground (default)"
         },
         "data_description": {
+          "unit": "Sizes are typed in this unit and kept in metres, so changing it later keeps them. A size typed with its own unit (3.2 m, 12' 6\", 14 sq ft) is read in that unit instead. In feet and inches, type lengths like 12' 6\" (or 12 6); floor areas and volumes are in square and cubic feet.",
           "rotation": "Degrees the house is turned clockwise from true north: the value measured from OpenStreetMap is filled in. Its four faces then look this far past north, east, south and west.",
           "preview": "Tick and press Submit to redraw the map with the rotation typed above. Nothing is saved until you submit with this unticked.",
-          "shade_below": "Treat the south-east to south-west sun as blocked by trees and neighbours below this elevation. A wall or roof can set its own.",
-          "below_grade": "How far a below-ground room's walls go into the soil, such as 1.8 m or 6 ft, for every basement room that does not give its own. Blank takes the whole wall as below grade.",
-          "unit": "Sizes are typed in this unit and kept in metres, so changing it later keeps them. A size typed with its own unit (3.2 m, 12' 6\", 14 sq ft) is read in that unit instead. In feet and inches, type lengths like 12' 6\" (or 12 6); floor areas and volumes are in square and cubic feet.",
-          "sky_source": "Where the sun and sky light comes from. Open-Meteo is fetched over the internet every 15 minutes (no key needed). A solar radiation sensor, such as a weather station's, is read every 5 minutes and split into the sun's beam and the rest of the sky.",
-          "sky_sensor": "Only for the sensor source: a sensor reading all the sun and sky light on a flat surface, in W/m².",
-          "duct_sections": "One per line: 'Name: segments' for a section off the plenum, or 'Name from Upstream: segments' for one that hangs off another. Segments are written as a register's duct is (no cfm needed: a section carries what the registers behind it need). A register names its upstream section, and its own duct is then only the branch from that section.",
-          "plenum_x": "Where the furnace's plenum is on the plan, east of the house's south-west corner (a minus sign for west). The heating runs start here. Blank both east and north to draw no runs.",
-          "plenum_y": "Where the plenum is on the plan, north of the house's south-west corner (a minus sign for south).",
-          "plenum_z": "How high the plenum is above the ground, for one in a basement or on a floor. Blank: the ground."
+          "below_grade": "How far a below-ground room's walls go into the soil, such as 1.8 m or 6 ft, for every basement room that does not give its own. Blank takes the whole wall as below grade."
+        },
+        "sections": {
+          "sky": {
+            "name": "Sun and sky",
+            "data": {
+              "sky_source": "Sky source",
+              "sky_sensor": "Solar radiation sensor",
+              "shade_below": "Shaded below sun elevation (degrees)"
+            },
+            "data_description": {
+              "sky_source": "Where the sun and sky light comes from. Open-Meteo is fetched over the internet every 15 minutes (no key needed). A solar radiation sensor, such as a weather station's, is read every 5 minutes and split into the sun's beam and the rest of the sky.",
+              "sky_sensor": "Only for the sensor source: a sensor reading all the sun and sky light on a flat surface, in W/m².",
+              "shade_below": "Treat the south-east to south-west sun as blocked by trees and neighbours below this elevation. A wall or roof can set its own."
+            }
+          },
+          "heating": {
+            "name": "Heating plenum and ducts",
+            "description": "For the heating runs on the plan, and the registers' ducts.",
+            "data": {
+              "plenum_x": "Plenum east of the house's south-west corner",
+              "plenum_y": "Plenum north of the house's south-west corner",
+              "plenum_z": "Plenum height above the ground",
+              "duct_sections": "Shared duct sections (plenum and trunks)"
+            },
+            "data_description": {
+              "plenum_x": "Where the furnace's plenum is on the plan, east of the house's south-west corner (a minus sign for west). The heating runs start here. Blank both east and north to draw no runs.",
+              "plenum_y": "Where the plenum is on the plan, north of the house's south-west corner (a minus sign for south).",
+              "plenum_z": "How high the plenum is above the ground, for one in a basement or on a floor. Blank: the ground.",
+              "duct_sections": "One per line: 'Name: segments' for a section off the plenum, or 'Name from Upstream: segments' for one that hangs off another. Segments are written as a register's duct is (no cfm needed: a section carries what the registers behind it need). A register names its upstream section, and its own duct is then only the branch from that section."
+            }
+          }
         }
       },
       "reconfigure": {
         "title": "House Structure",
         "description": "Change the house's rotation, shading, unit or sky source. Every part picks up the change.\n\n{map}\n\n{plan}\n\n## Parts as a sheet\n\nEach row is one part, with its `id`. Copy the sheet into a spreadsheet, change it, and paste the whole sheet into **Parts from a sheet** before submitting. The changes are listed for you to save or reject before anything is saved. A row with an `id` changes that part; a row without one adds a part. A room is a `room`, `hallway` or `stairs`. Its `beside`, `above` and `open` lists name its neighbours, separated by semicolons. For a new room, leave all three blank to take the neighbours from its footprint. Every link gets an internal wall part, and an open one is marked open. Doors are added by hand. A cell left blank keeps its value, and a cell of only `-` clears it. A `-` before a room in a list takes that link out. A line with only its kind and name removes that part, unless another part uses it.\n\n{problems}\n\n```csv\n{sheet}\n```\n\n{setup_guide}",
         "data": {
+          "unit": "Unit for sizes",
           "rotation": "House rotation (degrees)",
           "preview": "Redraw the map (does not save)",
-          "shade_below": "Shaded below sun elevation (degrees)",
           "below_grade": "Basement wall depth below ground (default)",
-          "unit": "Unit for sizes",
-          "sky_source": "Sky source",
-          "sky_sensor": "Solar radiation sensor",
-          "duct_sections": "Shared duct sections (plenum and trunks)",
-          "plenum_x": "Plenum east of the house's south-west corner",
-          "plenum_y": "Plenum north of the house's south-west corner",
-          "plenum_z": "Plenum height above the ground",
           "sheet": "Parts from a sheet"
         },
         "data_description": {
+          "unit": "Sizes are typed in this unit, unless typed with their own, and kept in metres, so changing it keeps them.",
           "rotation": "Degrees the house is turned clockwise from true north. Check it against the map.",
           "preview": "Tick and press Submit to redraw the map with the rotation typed above. Nothing is saved until you submit with this unticked.",
-          "shade_below": "Treat the south-east to south-west sun as blocked below this elevation.",
           "below_grade": "How far a below-ground room's walls go into the soil, such as 1.8 m or 6 ft, for every basement room that does not give its own. Blank takes the whole wall as below grade.",
-          "unit": "Sizes are typed in this unit, unless typed with their own, and kept in metres, so changing it keeps them.",
-          "sky_source": "Open-Meteo over the internet, or a solar radiation sensor.",
-          "sky_sensor": "Only for the sensor source: the light on a flat surface, in W/m².",
-          "duct_sections": "One per line: 'Name: segments' for a section off the plenum, or 'Name from Upstream: segments' for one that hangs off another. Segments are written as a register's duct is (no cfm needed: a section carries what the registers behind it need). A register names its upstream section, and its own duct is then only the branch from that section.",
-          "plenum_x": "Where the furnace's plenum is on the plan, east of the house's south-west corner (a minus sign for west). The heating runs start here. Blank both east and north to draw no runs.",
-          "plenum_y": "Where the plenum is on the plan, north of the house's south-west corner (a minus sign for south).",
-          "plenum_z": "How high the plenum is above the ground, for one in a basement or on a floor. Blank: the ground.",
           "sheet": "Paste the sheet here, with its header row, separated by tabs or commas. Submitting it lists the changes; nothing is saved until you accept them."
+        },
+        "sections": {
+          "sky": {
+            "name": "Sun and sky",
+            "data": {
+              "sky_source": "Sky source",
+              "sky_sensor": "Solar radiation sensor",
+              "shade_below": "Shaded below sun elevation (degrees)"
+            },
+            "data_description": {
+              "sky_source": "Open-Meteo over the internet, or a solar radiation sensor.",
+              "sky_sensor": "Only for the sensor source: the light on a flat surface, in W/m².",
+              "shade_below": "Treat the south-east to south-west sun as blocked below this elevation."
+            }
+          },
+          "heating": {
+            "name": "Heating plenum and ducts",
+            "description": "For the heating runs on the plan, and the registers' ducts.",
+            "data": {
+              "plenum_x": "Plenum east of the house's south-west corner",
+              "plenum_y": "Plenum north of the house's south-west corner",
+              "plenum_z": "Plenum height above the ground",
+              "duct_sections": "Shared duct sections (plenum and trunks)"
+            },
+            "data_description": {
+              "plenum_x": "Where the furnace's plenum is on the plan, east of the house's south-west corner (a minus sign for west). The heating runs start here. Blank both east and north to draw no runs.",
+              "plenum_y": "Where the plenum is on the plan, north of the house's south-west corner (a minus sign for south).",
+              "plenum_z": "How high the plenum is above the ground, for one in a basement or on a floor. Blank: the ground.",
+              "duct_sections": "One per line: 'Name: segments' for a section off the plenum, or 'Name from Upstream: segments' for one that hangs off another. Segments are written as a register's duct is (no cfm needed: a section carries what the registers behind it need). A register names its upstream section, and its own duct is then only the branch from that section."
+            }
+          }
         }
       },
       "sheet": {
@@ -77,10 +111,11 @@
     "error": {
       "invalid_sky_sensor": "Choose the solar radiation sensor to read the sky from.",
       "invalid_duct_sections": "Check each duct section: a name, a colon, and segments, with upstream sections that exist and no loops.",
-      "invalid_plenum_x": "Give a length such as 4.5 m or 14' 6\", with a minus sign for west or south.",
-      "invalid_plenum_y": "Give a length such as 4.5 m or 14' 6\", with a minus sign for west or south.",
-      "invalid_plenum_z": "Give a length such as 4.5 m or 14' 6\", with a minus sign for west or south.",
-      "invalid_sheet": "Nothing was saved. Fix the rows listed in the sheet section, then submit again."
+      "invalid_plenum_x": "Plenum east of the corner: give a length such as 4.5 m or 14' 6\", with a minus sign for west.",
+      "invalid_plenum_y": "Plenum north of the corner: give a length such as 4.5 m or 14' 6\", with a minus sign for south.",
+      "invalid_plenum_z": "Plenum height: give a length such as 4.5 m or 14' 6\", with a minus sign for below ground.",
+      "invalid_sheet": "Nothing was saved. Fix the rows listed in the sheet section, then submit again.",
+      "invalid_below_grade": "Give a size more than 0, in the house's unit or with its own, such as 1.8 m or 6 ft."
     },
     "abort": {
       "single_instance_allowed": "House Structure is already set up.",
@@ -98,112 +133,192 @@
       "step": {
         "user": {
           "title": "Room",
-          "description": "A room's own size, and the rooms around it. One per area; leave a size empty if you do not know it. Sizes in {unit}, or type a unit after the number (3.2 m, 12' 6\", 14 sq ft).\n\nAlready linked from other rooms: {linked}.\n\n{drawing}",
+          "description": "A room's own size, and the rooms around it. One per area; leave a size empty if you do not know it. Sizes in {unit}, or type a unit after the number (3.2 m, 12' 6\", 14 sq ft).\n\n{drawing}",
           "data": {
-            "name": "Name",
             "area_id": "Room (area)",
-            "floor": "Floor area",
-            "height": "Ceiling height",
-            "volume": "Volume",
-            "below_ground": "Below ground",
-            "beside": "Rooms beside it",
-            "above": "Rooms above it",
-            "below_grade": "Wall depth below ground",
-            "width": "Width (east to west)",
-            "depth": "Long (south to north)",
-            "wing_width": "L-shaped room: wing width (east to west)",
-            "wing_depth": "L-shaped room: wing long (south to north)",
-            "wing_floor": "L-shaped room: wing floor area",
-            "wing_face": "L-shaped room: side the wing is on",
-            "wing2_width": "Second wing: width (east to west)",
-            "wing2_depth": "Second wing: long (south to north)",
-            "wing2_floor": "Second wing: floor area",
-            "wing2_face": "Second wing: side it is on",
-            "x": "East of the house's south-west corner",
-            "y": "North of the house's south-west corner",
-            "level": "Floor height above the ground",
-            "room_type": "Room type",
-            "stairs_to": "Room on the floor the stairs go to",
-            "open": "Open to (no wall between)"
+            "name": "Name",
+            "room_type": "Room type"
           },
           "data_description": {
             "name": "Leave empty for a name from the room.",
-            "volume": "Leave empty for floor area times ceiling height. Give it for a sloped ceiling.",
-            "below_ground": "Tick for a basement room: its walls trade heat with the soil.",
-            "beside": "Rooms on the same floor that share a wall with this one. A room linked here is linked both ways, so each pair is entered once. When first shown, the other rooms on the same floor are ticked: untick the ones that do not touch.",
-            "above": "Rooms over its ceiling (this room is below them). Areas without a room, such as an unheated attic, can be chosen too.",
-            "below_grade": "For a basement: how far its walls go into the soil, such as 1.8 m or 6 ft. Blank uses the house's default (now {below_grade_default}); it only counts for a room marked below ground.",
-            "width": "The room's length east to west, along its north and south walls. Leave width and long both empty and the house drawing shapes the room, at its floor area, to fit the rooms linked to it; give one, and the other is worked out from the floor area.",
-            "depth": "The room's length south to north, along its east and west walls.",
-            "x": "Where the room's south-west corner sits on the plan, east of the house's south-west corner (a minus sign for west). Blank: the room is drawn in a row after the others.",
-            "y": "Where the room's south-west corner sits on the plan, north of the house's south-west corner (a minus sign for south).",
-            "level": "The floor's height above the ground: 0 for the ground floor, about 2.7 m for the one above it, and a minus sign for a basement. Blank: the ground.",
-            "room_type": "A hallway or stairs opens onto the rooms beside it: a link to one is an opening with no wall, unless the lists say otherwise.",
-            "stairs_to": "Stairs only: a room on the other floor they reach. The stairs are drawn as a flight on the lower floor and an opening on the upper one, in the same place. For stacked stairs, give both flights the same x and y.",
-            "open": "Rooms beside this one with no wall between, such as an open-plan kitchen. Enter each link once, from either room.",
-            "wing_width": "Only for an L-shaped room. Think of the L as two rectangles: the main one (the width and long above, or shaped to fit) and a smaller wing against one of its sides. Give the side the wing is on, and either the wing's floor area or its width and long. This is the wing's own length east to west.",
-            "wing_depth": "The wing's own length south to north.",
-            "wing_face": "The side of the main rectangle the wing is against. The drawing sets the wing where it fits best along that side (at the west or south end, for a room with a position typed). A room against the wing is against this room. Walls, windows and registers are drawn on the main rectangle.",
-            "wing_floor": "The wing's own floor area: part of the room's floor area above, not added to it. With no wing width or long, the drawing shapes the wing to fit, at this area; with one of them, the other is worked out.",
-            "wing2_width": "Only for a room with two wings: the second wing, given as you give the first. On another side of the main rectangle, it makes a T or an L with a second arm; on the first wing's side, it steps out again from the first wing, for a room in three pieces in a row. This is its own length east to west.",
-            "wing2_depth": "The second wing's own length south to north.",
-            "wing2_floor": "The second wing's own floor area: part of the room's floor area above, like the first wing's. The two wings together are smaller than the room's floor area.",
-            "wing2_face": "The side the second wing is on: a side of the main rectangle, or the first wing's side, to set it against the first wing's far face."
+            "room_type": "A hallway or stairs opens onto the rooms beside it: a link to one is an opening with no wall, unless the lists say otherwise."
+          },
+          "sections": {
+            "size": {
+              "name": "Size",
+              "description": "A floor area is enough: the house drawing shapes the room to fit.",
+              "data": {
+                "floor": "Floor area",
+                "height": "Ceiling height",
+                "width": "Width (east to west)",
+                "depth": "Long (south to north)",
+                "volume": "Volume"
+              },
+              "data_description": {
+                "width": "The room's length east to west, along its north and south walls. Leave width and long both empty and the house drawing shapes the room, at its floor area, to fit the rooms linked to it; give one, and the other is worked out from the floor area.",
+                "depth": "The room's length south to north, along its east and west walls.",
+                "volume": "Leave empty for floor area times ceiling height. Give it for a sloped ceiling."
+              }
+            },
+            "neighbours": {
+              "name": "Rooms around it",
+              "data": {
+                "beside": "Rooms beside it",
+                "open": "Open to (no wall between)",
+                "above": "Rooms above it",
+                "stairs_to": "Room on the floor the stairs go to"
+              },
+              "data_description": {
+                "beside": "Rooms on the same floor that share a wall with this one. A room linked here is linked both ways, so each pair is entered once. When first shown, the other rooms on the same floor are ticked: untick the ones that do not touch. Already linked from other rooms: {linked}.",
+                "open": "Rooms beside this one with no wall between, such as an open-plan kitchen. Enter each link once, from either room.",
+                "above": "Rooms over its ceiling (this room is below them). Areas without a room, such as an unheated attic, can be chosen too.",
+                "stairs_to": "Stairs only: a room on the other floor they reach. The stairs are drawn as a flight on the lower floor and an opening on the upper one, in the same place. For stacked stairs, give both flights the same x and y."
+              }
+            },
+            "basement": {
+              "name": "Below ground",
+              "data": {
+                "below_ground": "Below ground",
+                "below_grade": "Wall depth below ground"
+              },
+              "data_description": {
+                "below_ground": "Tick for a basement room: its walls trade heat with the soil.",
+                "below_grade": "For a basement: how far its walls go into the soil, such as 1.8 m or 6 ft. Blank uses the house's default (now {below_grade_default}); it only counts for a room marked below ground."
+              }
+            },
+            "wings": {
+              "name": "L-shaped room: wings",
+              "description": "Only for a room that is not one rectangle.",
+              "data": {
+                "wing_face": "L-shaped room: side the wing is on",
+                "wing_floor": "L-shaped room: wing floor area",
+                "wing_width": "L-shaped room: wing width (east to west)",
+                "wing_depth": "L-shaped room: wing long (south to north)",
+                "wing2_face": "Second wing: side it is on",
+                "wing2_floor": "Second wing: floor area",
+                "wing2_width": "Second wing: width (east to west)",
+                "wing2_depth": "Second wing: long (south to north)"
+              },
+              "data_description": {
+                "wing_face": "The side of the main rectangle the wing is against. The drawing sets the wing where it fits best along that side (at the west or south end, for a room with a position typed). A room against the wing is against this room. Walls, windows and registers are drawn on the main rectangle.",
+                "wing_floor": "The wing's own floor area: part of the room's floor area above, not added to it. With no wing width or long, the drawing shapes the wing to fit, at this area; with one of them, the other is worked out.",
+                "wing_width": "Only for an L-shaped room. Think of the L as two rectangles: the main one (the width and long above, or shaped to fit) and a smaller wing against one of its sides. Give the side the wing is on, and either the wing's floor area or its width and long. This is the wing's own length east to west.",
+                "wing_depth": "The wing's own length south to north.",
+                "wing2_face": "The side the second wing is on: a side of the main rectangle, or the first wing's side, to set it against the first wing's far face.",
+                "wing2_floor": "The second wing's own floor area: part of the room's floor area above, like the first wing's. The two wings together are smaller than the room's floor area.",
+                "wing2_width": "Only for a room with two wings: the second wing, given as you give the first. On another side of the main rectangle, it makes a T or an L with a second arm; on the first wing's side, it steps out again from the first wing, for a room in three pieces in a row. This is its own length east to west.",
+                "wing2_depth": "The second wing's own length south to north."
+              }
+            },
+            "position": {
+              "name": "Position on the plan",
+              "description": "Only to pin the room exactly: left blank, the house drawing fits it to the rooms around it.",
+              "data": {
+                "x": "East of the house's south-west corner",
+                "y": "North of the house's south-west corner",
+                "level": "Floor height above the ground"
+              },
+              "data_description": {
+                "x": "Where the room's south-west corner sits on the plan, east of the house's south-west corner (a minus sign for west). Blank: the room is drawn in a row after the others.",
+                "y": "Where the room's south-west corner sits on the plan, north of the house's south-west corner (a minus sign for south).",
+                "level": "The floor's height above the ground: 0 for the ground floor, about 2.7 m for the one above it, and a minus sign for a basement. Blank: the ground."
+              }
+            }
           }
         },
         "reconfigure": {
           "title": "Room",
-          "description": "A room's own size, and the rooms around it. One per area; leave a size empty if you do not know it. Sizes in {unit}, or type a unit after the number (3.2 m, 12' 6\", 14 sq ft).\n\nAlready linked from other rooms: {linked}.\n\n{drawing}",
+          "description": "A room's own size, and the rooms around it. One per area; leave a size empty if you do not know it. Sizes in {unit}, or type a unit after the number (3.2 m, 12' 6\", 14 sq ft).\n\n{drawing}",
           "data": {
-            "name": "Name",
             "area_id": "Room (area)",
-            "floor": "Floor area",
-            "height": "Ceiling height",
-            "volume": "Volume",
-            "below_ground": "Below ground",
-            "beside": "Rooms beside it",
-            "above": "Rooms above it",
-            "below_grade": "Wall depth below ground",
-            "width": "Width (east to west)",
-            "depth": "Long (south to north)",
-            "wing_width": "L-shaped room: wing width (east to west)",
-            "wing_depth": "L-shaped room: wing long (south to north)",
-            "wing_floor": "L-shaped room: wing floor area",
-            "wing_face": "L-shaped room: side the wing is on",
-            "wing2_width": "Second wing: width (east to west)",
-            "wing2_depth": "Second wing: long (south to north)",
-            "wing2_floor": "Second wing: floor area",
-            "wing2_face": "Second wing: side it is on",
-            "x": "East of the house's south-west corner",
-            "y": "North of the house's south-west corner",
-            "level": "Floor height above the ground",
-            "room_type": "Room type",
-            "stairs_to": "Room on the floor the stairs go to",
-            "open": "Open to (no wall between)"
+            "name": "Name",
+            "room_type": "Room type"
           },
           "data_description": {
             "name": "Leave empty for a name from the room.",
-            "volume": "Leave empty for floor area times ceiling height. Give it for a sloped ceiling.",
-            "below_ground": "Tick for a basement room: its walls trade heat with the soil.",
-            "beside": "Rooms on the same floor that share a wall with this one. A room linked here is linked both ways, so each pair is entered once. When first shown, the other rooms on the same floor are ticked: untick the ones that do not touch.",
-            "above": "Rooms over its ceiling (this room is below them). Areas without a room, such as an unheated attic, can be chosen too.",
-            "below_grade": "For a basement: how far its walls go into the soil, such as 1.8 m or 6 ft. Blank uses the house's default (now {below_grade_default}); it only counts for a room marked below ground.",
-            "width": "The room's length east to west, along its north and south walls. Leave width and long both empty and the house drawing shapes the room, at its floor area, to fit the rooms linked to it; give one, and the other is worked out from the floor area.",
-            "depth": "The room's length south to north, along its east and west walls.",
-            "x": "Where the room's south-west corner sits on the plan, east of the house's south-west corner (a minus sign for west). Blank: the room is drawn in a row after the others.",
-            "y": "Where the room's south-west corner sits on the plan, north of the house's south-west corner (a minus sign for south).",
-            "level": "The floor's height above the ground: 0 for the ground floor, about 2.7 m for the one above it, and a minus sign for a basement. Blank: the ground.",
-            "room_type": "A hallway or stairs opens onto the rooms beside it: a link to one is an opening with no wall, unless the lists say otherwise.",
-            "stairs_to": "Stairs only: a room on the other floor they reach. The stairs are drawn as a flight on the lower floor and an opening on the upper one, in the same place. For stacked stairs, give both flights the same x and y.",
-            "open": "Rooms beside this one with no wall between, such as an open-plan kitchen. Enter each link once, from either room.",
-            "wing_width": "Only for an L-shaped room. Think of the L as two rectangles: the main one (the width and long above, or shaped to fit) and a smaller wing against one of its sides. Give the side the wing is on, and either the wing's floor area or its width and long. This is the wing's own length east to west.",
-            "wing_depth": "The wing's own length south to north.",
-            "wing_face": "The side of the main rectangle the wing is against. The drawing sets the wing where it fits best along that side (at the west or south end, for a room with a position typed). A room against the wing is against this room. Walls, windows and registers are drawn on the main rectangle.",
-            "wing_floor": "The wing's own floor area: part of the room's floor area above, not added to it. With no wing width or long, the drawing shapes the wing to fit, at this area; with one of them, the other is worked out.",
-            "wing2_width": "Only for a room with two wings: the second wing, given as you give the first. On another side of the main rectangle, it makes a T or an L with a second arm; on the first wing's side, it steps out again from the first wing, for a room in three pieces in a row. This is its own length east to west.",
-            "wing2_depth": "The second wing's own length south to north.",
-            "wing2_floor": "The second wing's own floor area: part of the room's floor area above, like the first wing's. The two wings together are smaller than the room's floor area.",
-            "wing2_face": "The side the second wing is on: a side of the main rectangle, or the first wing's side, to set it against the first wing's far face."
+            "room_type": "A hallway or stairs opens onto the rooms beside it: a link to one is an opening with no wall, unless the lists say otherwise."
+          },
+          "sections": {
+            "size": {
+              "name": "Size",
+              "description": "A floor area is enough: the house drawing shapes the room to fit.",
+              "data": {
+                "floor": "Floor area",
+                "height": "Ceiling height",
+                "width": "Width (east to west)",
+                "depth": "Long (south to north)",
+                "volume": "Volume"
+              },
+              "data_description": {
+                "width": "The room's length east to west, along its north and south walls. Leave width and long both empty and the house drawing shapes the room, at its floor area, to fit the rooms linked to it; give one, and the other is worked out from the floor area.",
+                "depth": "The room's length south to north, along its east and west walls.",
+                "volume": "Leave empty for floor area times ceiling height. Give it for a sloped ceiling."
+              }
+            },
+            "neighbours": {
+              "name": "Rooms around it",
+              "data": {
+                "beside": "Rooms beside it",
+                "open": "Open to (no wall between)",
+                "above": "Rooms above it",
+                "stairs_to": "Room on the floor the stairs go to"
+              },
+              "data_description": {
+                "beside": "Rooms on the same floor that share a wall with this one. A room linked here is linked both ways, so each pair is entered once. When first shown, the other rooms on the same floor are ticked: untick the ones that do not touch. Already linked from other rooms: {linked}.",
+                "open": "Rooms beside this one with no wall between, such as an open-plan kitchen. Enter each link once, from either room.",
+                "above": "Rooms over its ceiling (this room is below them). Areas without a room, such as an unheated attic, can be chosen too.",
+                "stairs_to": "Stairs only: a room on the other floor they reach. The stairs are drawn as a flight on the lower floor and an opening on the upper one, in the same place. For stacked stairs, give both flights the same x and y."
+              }
+            },
+            "basement": {
+              "name": "Below ground",
+              "data": {
+                "below_ground": "Below ground",
+                "below_grade": "Wall depth below ground"
+              },
+              "data_description": {
+                "below_ground": "Tick for a basement room: its walls trade heat with the soil.",
+                "below_grade": "For a basement: how far its walls go into the soil, such as 1.8 m or 6 ft. Blank uses the house's default (now {below_grade_default}); it only counts for a room marked below ground."
+              }
+            },
+            "wings": {
+              "name": "L-shaped room: wings",
+              "description": "Only for a room that is not one rectangle.",
+              "data": {
+                "wing_face": "L-shaped room: side the wing is on",
+                "wing_floor": "L-shaped room: wing floor area",
+                "wing_width": "L-shaped room: wing width (east to west)",
+                "wing_depth": "L-shaped room: wing long (south to north)",
+                "wing2_face": "Second wing: side it is on",
+                "wing2_floor": "Second wing: floor area",
+                "wing2_width": "Second wing: width (east to west)",
+                "wing2_depth": "Second wing: long (south to north)"
+              },
+              "data_description": {
+                "wing_face": "The side of the main rectangle the wing is against. The drawing sets the wing where it fits best along that side (at the west or south end, for a room with a position typed). A room against the wing is against this room. Walls, windows and registers are drawn on the main rectangle.",
+                "wing_floor": "The wing's own floor area: part of the room's floor area above, not added to it. With no wing width or long, the drawing shapes the wing to fit, at this area; with one of them, the other is worked out.",
+                "wing_width": "Only for an L-shaped room. Think of the L as two rectangles: the main one (the width and long above, or shaped to fit) and a smaller wing against one of its sides. Give the side the wing is on, and either the wing's floor area or its width and long. This is the wing's own length east to west.",
+                "wing_depth": "The wing's own length south to north.",
+                "wing2_face": "The side the second wing is on: a side of the main rectangle, or the first wing's side, to set it against the first wing's far face.",
+                "wing2_floor": "The second wing's own floor area: part of the room's floor area above, like the first wing's. The two wings together are smaller than the room's floor area.",
+                "wing2_width": "Only for a room with two wings: the second wing, given as you give the first. On another side of the main rectangle, it makes a T or an L with a second arm; on the first wing's side, it steps out again from the first wing, for a room in three pieces in a row. This is its own length east to west.",
+                "wing2_depth": "The second wing's own length south to north."
+              }
+            },
+            "position": {
+              "name": "Position on the plan",
+              "description": "Only to pin the room exactly: left blank, the house drawing fits it to the rooms around it.",
+              "data": {
+                "x": "East of the house's south-west corner",
+                "y": "North of the house's south-west corner",
+                "level": "Floor height above the ground"
+              },
+              "data_description": {
+                "x": "Where the room's south-west corner sits on the plan, east of the house's south-west corner (a minus sign for west). Blank: the room is drawn in a row after the others.",
+                "y": "Where the room's south-west corner sits on the plan, north of the house's south-west corner (a minus sign for south).",
+                "level": "The floor's height above the ground: 0 for the ground floor, about 2.7 m for the one above it, and a minus sign for a basement. Blank: the ground."
+              }
+            }
           }
         }
       },
@@ -214,18 +329,18 @@
       "error": {
         "invalid_pitch": "Give the pitch in degrees (45) or as rise:run (12:12).",
         "invalid_length": "Give a size more than 0: a number in the house's unit, or with its own unit, like 3.2 m, 12' 6\" or 14 sq ft.",
-        "invalid_height": "Give a size more than 0: a number in the house's unit, or with its own unit, like 3.2 m, 12' 6\" or 14 sq ft.",
-        "invalid_width": "Give a length such as 4.5 m or 14' 6\", with a minus sign for west or south.",
+        "invalid_height": "Ceiling height: give a size more than 0, in the house's unit or with its own, such as 2.4 m or 8' 0\".",
+        "invalid_width": "Width: give a size more than 0, in the house's unit or with its own, such as 3.2 m or 12' 6\".",
         "invalid_slope": "Give a size more than 0: a number in the house's unit, or with its own unit, like 3.2 m, 12' 6\" or 14 sq ft.",
-        "invalid_floor": "Give a size more than 0: a number in the house's unit, or with its own unit, like 3.2 m, 12' 6\" or 14 sq ft.",
-        "invalid_volume": "Give a size more than 0: a number in the house's unit, or with its own unit, like 3.2 m, 12' 6\" or 14 sq ft.",
+        "invalid_floor": "Floor area: give a size more than 0, in the house's unit or with its own, such as 14 m² or 150 sq ft.",
+        "invalid_volume": "Volume: give a size more than 0, in the house's unit or with its own, such as 40 m³ or 1400 cu ft.",
         "invalid_other_area_id": "The two sides must be different rooms.",
         "room_exists": "This area already has a room; edit that one instead.",
-        "invalid_above": "A room cannot be both beside and above this one.",
-        "invalid_depth": "Give the long side as a length, such as 4.1 m or 13' 6\".",
-        "invalid_x": "Give a length such as 4.5 m or 14' 6\", with a minus sign for west or south.",
-        "invalid_y": "Give a length such as 4.5 m or 14' 6\", with a minus sign for west or south.",
-        "invalid_level": "Give a length such as 4.5 m or 14' 6\", with a minus sign for west or south.",
+        "invalid_above": "Rooms above it: a room cannot be both above this one and beside it.",
+        "invalid_depth": "Long: give a size more than 0, in the house's unit or with its own, such as 4.1 m or 13' 6\".",
+        "invalid_x": "East of the corner: give a length such as 4.5 m or 14' 6\", with a minus sign for west.",
+        "invalid_y": "North of the corner: give a length such as 4.5 m or 14' 6\", with a minus sign for south.",
+        "invalid_level": "Floor height: give a length such as 4.5 m or 14' 6\", with a minus sign for below ground.",
         "invalid_wing_width": "Give the wing's width and long together (or its floor area), as sizes more than 0, with the wing smaller than the room's floor area.",
         "invalid_wing_depth": "Give the wing's width and long together (or its floor area), as sizes more than 0.",
         "invalid_wing_face": "Choose the side of the room the wing is on.",
@@ -233,7 +348,11 @@
         "invalid_wing2_width": "Give the second wing's width and long together (or its floor area), as sizes more than 0, with the wings smaller than the room's floor area.",
         "invalid_wing2_depth": "Give the second wing's width and long together (or its floor area), as sizes more than 0.",
         "invalid_wing2_face": "Choose the side of the room the second wing is on.",
-        "invalid_wing2_floor": "Give the second wing's floor area (or its width and long), more than 0, with the wings smaller than the room's floor area."
+        "invalid_wing2_floor": "Give the second wing's floor area (or its width and long), more than 0, with the wings smaller than the room's floor area.",
+        "invalid_open": "Open to: a room cannot be both open to this one and beside or above it.",
+        "invalid_stairs_to": "Room the stairs go to: only for the stairs room type, and not the stairs themselves.",
+        "invalid_room_type": "Choose room, hallway or stairs.",
+        "invalid_below_grade": "Wall depth below ground: give a size more than 0, in the house's unit or with its own, such as 1.8 m or 6 ft."
       }
     },
     "wall": {
@@ -247,44 +366,62 @@
           "title": "Outside wall",
           "description": "One outside wall of a room. Sizes in {unit}, or type a unit after the number (3.2 m, 12' 6\", 14 sq ft).",
           "data": {
-            "name": "Name",
             "area_id": "Room (area)",
+            "name": "Name",
             "face": "Face of the house",
-            "facing": "Facing (degrees, instead of the face)",
-            "shade_below": "Shaded below sun elevation (degrees)",
             "length": "Length",
-            "height": "Height",
-            "r_imperial": "R-value (ft²·°F·h/BTU)"
+            "height": "Height"
           },
           "data_description": {
             "name": "Leave empty for a name from the room.",
             "face": "The way it looks out, on the house's own grid; the compass bearing is shown.",
-            "facing": "Only for a part not square to the house: its compass bearing, 0 north, 90 east.",
-            "shade_below": "Leave empty to use the house's setting.",
-            "length": "Along the floor, inside or out; be consistent.",
-            "r_imperial": "The insulation as built, such as 20 for 2x6 framing with batts. Blank uses Manual J's default, when Manual J is set up."
+            "length": "Along the floor, inside or out; be consistent."
+          },
+          "sections": {
+            "details": {
+              "name": "Exact facing, shade and insulation",
+              "data": {
+                "facing": "Facing (degrees, instead of the face)",
+                "shade_below": "Shaded below sun elevation (degrees)",
+                "r_imperial": "R-value (ft²·°F·h/BTU)"
+              },
+              "data_description": {
+                "facing": "Only for a part not square to the house: its compass bearing, 0 north, 90 east.",
+                "shade_below": "Leave empty to use the house's setting.",
+                "r_imperial": "The insulation as built, such as 20 for 2x6 framing with batts. Blank uses Manual J's default, when Manual J is set up."
+              }
+            }
           }
         },
         "reconfigure": {
           "title": "Outside wall",
           "description": "One outside wall of a room. Sizes in {unit}, or type a unit after the number (3.2 m, 12' 6\", 14 sq ft).",
           "data": {
-            "name": "Name",
             "area_id": "Room (area)",
+            "name": "Name",
             "face": "Face of the house",
-            "facing": "Facing (degrees, instead of the face)",
-            "shade_below": "Shaded below sun elevation (degrees)",
             "length": "Length",
-            "height": "Height",
-            "r_imperial": "R-value (ft²·°F·h/BTU)"
+            "height": "Height"
           },
           "data_description": {
             "name": "Leave empty for a name from the room.",
             "face": "The way it looks out, on the house's own grid; the compass bearing is shown.",
-            "facing": "Only for a part not square to the house: its compass bearing, 0 north, 90 east.",
-            "shade_below": "Leave empty to use the house's setting.",
-            "length": "Along the floor, inside or out; be consistent.",
-            "r_imperial": "The insulation as built, such as 20 for 2x6 framing with batts. Blank uses Manual J's default, when Manual J is set up."
+            "length": "Along the floor, inside or out; be consistent."
+          },
+          "sections": {
+            "details": {
+              "name": "Exact facing, shade and insulation",
+              "data": {
+                "facing": "Facing (degrees, instead of the face)",
+                "shade_below": "Shaded below sun elevation (degrees)",
+                "r_imperial": "R-value (ft²·°F·h/BTU)"
+              },
+              "data_description": {
+                "facing": "Only for a part not square to the house: its compass bearing, 0 north, 90 east.",
+                "shade_below": "Leave empty to use the house's setting.",
+                "r_imperial": "The insulation as built, such as 20 for 2x6 framing with batts. Blank uses Manual J's default, when Manual J is set up."
+              }
+            }
           }
         }
       },
@@ -316,56 +453,74 @@
           "title": "Roof",
           "description": "A part of the roof that is the ceiling of one or more rooms (an attic room with a sloped ceiling), or holds their skylights. Give the floor area under it, or the length along the eave and the slope length. Sizes in {unit}, or type a unit after the number (3.2 m, 12' 6\", 14 sq ft).",
           "data": {
-            "name": "Name",
             "area_ids": "Rooms (areas) it covers",
+            "name": "Name",
             "face": "Face of the house",
-            "facing": "Facing (degrees, instead of the face)",
-            "shade_below": "Shaded below sun elevation (degrees)",
             "pitch": "Pitch",
+            "floor": "Floor area under the roof",
             "length": "Length along the eave (if no floor area)",
             "slope": "Slope length, eave to ridge (if no floor area)",
-            "floor": "Floor area under the roof",
-            "eave": "Eave overhang, measured flat",
-            "r_imperial": "R-value (ft²·°F·h/BTU)"
+            "eave": "Eave overhang, measured flat"
           },
           "data_description": {
             "area_ids": "Every room under this part of the roof. Its device goes in the first; each room lists the roof.",
             "name": "Leave empty for a name from the room.",
             "face": "The way it looks out, on the house's own grid; the compass bearing is shown.",
-            "facing": "Only for a part not square to the house: its compass bearing, 0 north, 90 east.",
-            "shade_below": "Leave empty to use the house's setting.",
             "pitch": "Degrees (45) or rise:run (12:12).",
             "floor": "Measure the floor under the roof, out to the walls. Easier than the slope; the slope length is worked out from the pitch. Leave blank to use the floor areas of its rooms, once they have one.",
-            "eave": "How far the roof reaches out past the wall below it, measured level with the ground (not along the slope). The building outline from OpenStreetMap is traced round the eaves, so the house drawing pulls each side of the outline in by the widest eave on that side. Blank: none, as for a dormer.",
-            "r_imperial": "The roof's insulation as built, such as 35. Blank uses Manual J's default, when Manual J is set up."
+            "eave": "How far the roof reaches out past the wall below it, measured level with the ground (not along the slope). The building outline from OpenStreetMap is traced round the eaves, so the house drawing pulls each side of the outline in by the widest eave on that side. Blank: none, as for a dormer."
+          },
+          "sections": {
+            "details": {
+              "name": "Exact facing, shade and insulation",
+              "data": {
+                "facing": "Facing (degrees, instead of the face)",
+                "shade_below": "Shaded below sun elevation (degrees)",
+                "r_imperial": "R-value (ft²·°F·h/BTU)"
+              },
+              "data_description": {
+                "facing": "Only for a part not square to the house: its compass bearing, 0 north, 90 east.",
+                "shade_below": "Leave empty to use the house's setting.",
+                "r_imperial": "The roof's insulation as built, such as 35. Blank uses Manual J's default, when Manual J is set up."
+              }
+            }
           }
         },
         "reconfigure": {
           "title": "Roof",
           "description": "A part of the roof that is the ceiling of one or more rooms (an attic room with a sloped ceiling), or holds their skylights. Give the floor area under it, or the length along the eave and the slope length. Sizes in {unit}, or type a unit after the number (3.2 m, 12' 6\", 14 sq ft).",
           "data": {
-            "name": "Name",
             "area_ids": "Rooms (areas) it covers",
+            "name": "Name",
             "face": "Face of the house",
-            "facing": "Facing (degrees, instead of the face)",
-            "shade_below": "Shaded below sun elevation (degrees)",
             "pitch": "Pitch",
+            "floor": "Floor area under the roof",
             "length": "Length along the eave (if no floor area)",
             "slope": "Slope length, eave to ridge (if no floor area)",
-            "floor": "Floor area under the roof",
-            "eave": "Eave overhang, measured flat",
-            "r_imperial": "R-value (ft²·°F·h/BTU)"
+            "eave": "Eave overhang, measured flat"
           },
           "data_description": {
             "area_ids": "Every room under this part of the roof. Its device goes in the first; each room lists the roof.",
             "name": "Leave empty for a name from the room.",
             "face": "The way it looks out, on the house's own grid; the compass bearing is shown.",
-            "facing": "Only for a part not square to the house: its compass bearing, 0 north, 90 east.",
-            "shade_below": "Leave empty to use the house's setting.",
             "pitch": "Degrees (45) or rise:run (12:12).",
             "floor": "Measure the floor under the roof, out to the walls. Easier than the slope; the slope length is worked out from the pitch. Leave blank to use the floor areas of its rooms, once they have one.",
-            "eave": "How far the roof reaches out past the wall below it, measured level with the ground (not along the slope). The building outline from OpenStreetMap is traced round the eaves, so the house drawing pulls each side of the outline in by the widest eave on that side. Blank: none, as for a dormer.",
-            "r_imperial": "The roof's insulation as built, such as 35. Blank uses Manual J's default, when Manual J is set up."
+            "eave": "How far the roof reaches out past the wall below it, measured level with the ground (not along the slope). The building outline from OpenStreetMap is traced round the eaves, so the house drawing pulls each side of the outline in by the widest eave on that side. Blank: none, as for a dormer."
+          },
+          "sections": {
+            "details": {
+              "name": "Exact facing, shade and insulation",
+              "data": {
+                "facing": "Facing (degrees, instead of the face)",
+                "shade_below": "Shaded below sun elevation (degrees)",
+                "r_imperial": "R-value (ft²·°F·h/BTU)"
+              },
+              "data_description": {
+                "facing": "Only for a part not square to the house: its compass bearing, 0 north, 90 east.",
+                "shade_below": "Leave empty to use the house's setting.",
+                "r_imperial": "The roof's insulation as built, such as 35. Blank uses Manual J's default, when Manual J is set up."
+              }
+            }
           }
         }
       },
@@ -399,58 +554,90 @@
           "title": "Window",
           "description": "A window in a wall or roof; it takes the way it faces from there, and its room too (a skylight in a roof over several rooms can choose one of them). Glass size in {unit}, or type a unit after the number (90 cm, 3' 6\").",
           "data": {
-            "name": "Name",
             "host": "Wall or roof it is in",
             "area_id": "Room (only for a roof over several rooms)",
-            "sensor": "Contact sensor",
+            "name": "Name",
             "width": "Glass width",
             "height": "Glass height",
             "from_left": "Distance from the wall's left end (seen from outside)",
-            "transmittance": "Share of light let in as heat",
-            "blind": "Blind or shade",
-            "blind_closed": "Share let in with the blind closed",
-            "glazing": "Glazing",
-            "frame": "Frame"
+            "sensor": "Contact sensor"
           },
           "data_description": {
-            "name": "Leave empty for a name from the room.",
             "area_id": "For a skylight in a roof over several rooms: the room it lights. Leave empty to use the roof's first room, or the wall's room.",
-            "sensor": "A window, door or opening sensor, on when the window is open. A patio door can be a window here, for its solar gain. Leave empty if the window has none.",
-            "transmittance": "About 0.7 for double glazing, 0.5 for low-e.",
-            "blind": "A cover entity; its position (0 to 100) says how open it is.",
-            "blind_closed": "How much of the sun still gets in with the blind shut.",
-            "glazing": "Double or triple pane.",
-            "frame": "The frame material.",
-            "from_left": "Stand outside, facing the wall. Measure along the wall from its left-hand end to the nearest edge of the glass. On a south wall the left end is the west end; on an east wall, the south end; on a north wall, the east end; on a west wall, the north end. Blank: the drawing sets the windows in a row in the middle of the wall. Only the drawings use this; a skylight has none."
+            "name": "Leave empty for a name from the room.",
+            "from_left": "Stand outside, facing the wall. Measure along the wall from its left-hand end to the nearest edge of the glass. On a south wall the left end is the west end; on an east wall, the south end; on a north wall, the east end; on a west wall, the north end. Blank: the drawing sets the windows in a row in the middle of the wall. Only the drawings use this; a skylight has none.",
+            "sensor": "A window, door or opening sensor, on when the window is open. A patio door can be a window here, for its solar gain. Leave empty if the window has none."
+          },
+          "sections": {
+            "glass": {
+              "name": "Glass and frame",
+              "data": {
+                "glazing": "Glazing",
+                "frame": "Frame",
+                "transmittance": "Share of light let in as heat"
+              },
+              "data_description": {
+                "glazing": "Double or triple pane.",
+                "frame": "The frame material.",
+                "transmittance": "About 0.7 for double glazing, 0.5 for low-e."
+              }
+            },
+            "shading": {
+              "name": "Blind or shade",
+              "data": {
+                "blind": "Blind or shade",
+                "blind_closed": "Share let in with the blind closed"
+              },
+              "data_description": {
+                "blind": "A cover entity; its position (0 to 100) says how open it is.",
+                "blind_closed": "How much of the sun still gets in with the blind shut."
+              }
+            }
           }
         },
         "reconfigure": {
           "title": "Window",
           "description": "A window in a wall or roof; it takes the way it faces from there, and its room too (a skylight in a roof over several rooms can choose one of them). Glass size in {unit}, or type a unit after the number (90 cm, 3' 6\").",
           "data": {
-            "name": "Name",
             "host": "Wall or roof it is in",
             "area_id": "Room (only for a roof over several rooms)",
-            "sensor": "Contact sensor",
+            "name": "Name",
             "width": "Glass width",
             "height": "Glass height",
             "from_left": "Distance from the wall's left end (seen from outside)",
-            "transmittance": "Share of light let in as heat",
-            "blind": "Blind or shade",
-            "blind_closed": "Share let in with the blind closed",
-            "glazing": "Glazing",
-            "frame": "Frame"
+            "sensor": "Contact sensor"
           },
           "data_description": {
-            "name": "Leave empty for a name from the room.",
             "area_id": "For a skylight in a roof over several rooms: the room it lights. Leave empty to use the roof's first room, or the wall's room.",
-            "sensor": "A window, door or opening sensor, on when the window is open. A patio door can be a window here, for its solar gain. Leave empty if the window has none.",
-            "transmittance": "About 0.7 for double glazing, 0.5 for low-e.",
-            "blind": "A cover entity; its position (0 to 100) says how open it is.",
-            "blind_closed": "How much of the sun still gets in with the blind shut.",
-            "glazing": "Double or triple pane.",
-            "frame": "The frame material.",
-            "from_left": "Stand outside, facing the wall. Measure along the wall from its left-hand end to the nearest edge of the glass. On a south wall the left end is the west end; on an east wall, the south end; on a north wall, the east end; on a west wall, the north end. Blank: the drawing sets the windows in a row in the middle of the wall. Only the drawings use this; a skylight has none."
+            "name": "Leave empty for a name from the room.",
+            "from_left": "Stand outside, facing the wall. Measure along the wall from its left-hand end to the nearest edge of the glass. On a south wall the left end is the west end; on an east wall, the south end; on a north wall, the east end; on a west wall, the north end. Blank: the drawing sets the windows in a row in the middle of the wall. Only the drawings use this; a skylight has none.",
+            "sensor": "A window, door or opening sensor, on when the window is open. A patio door can be a window here, for its solar gain. Leave empty if the window has none."
+          },
+          "sections": {
+            "glass": {
+              "name": "Glass and frame",
+              "data": {
+                "glazing": "Glazing",
+                "frame": "Frame",
+                "transmittance": "Share of light let in as heat"
+              },
+              "data_description": {
+                "glazing": "Double or triple pane.",
+                "frame": "The frame material.",
+                "transmittance": "About 0.7 for double glazing, 0.5 for low-e."
+              }
+            },
+            "shading": {
+              "name": "Blind or shade",
+              "data": {
+                "blind": "Blind or shade",
+                "blind_closed": "Share let in with the blind closed"
+              },
+              "data_description": {
+                "blind": "A cover entity; its position (0 to 100) says how open it is.",
+                "blind_closed": "How much of the sun still gets in with the blind shut."
+              }
+            }
           }
         }
       },
@@ -483,44 +670,44 @@
           "title": "Door",
           "description": "A door in an outside wall, or in an internal wall between two rooms; it takes its room (or rooms) from the wall. Its sensor follows the door's contact sensor, with the rooms on each side. Sizes in {unit}, or type a unit after the number (90 cm, 3' 6\").",
           "data": {
-            "name": "Name",
             "host": "Wall it is in",
-            "sensor": "Contact sensor",
+            "name": "Name",
             "width": "Width",
             "height": "Height",
             "from_left": "Distance from the wall's left end (seen from outside)",
+            "sensor": "Contact sensor",
             "r_imperial": "R-value (ft²·°F·h/BTU)"
           },
           "data_description": {
-            "name": "Leave empty for a name from the wall.",
             "host": "An outside wall, or an internal wall for a door between two rooms.",
-            "sensor": "A door, garage door or opening sensor, on when the door is open. Leave empty if the door has none.",
+            "name": "Leave empty for a name from the wall.",
             "width": "Blank: 28 in wide for a door between two rooms, 32 in for a door to outside.",
             "height": "Blank: 80 in high.",
-            "r_imperial": "The door's insulation as built, such as 5 for a foam-core steel door. Blank uses Manual J's default, when Manual J is set up. Only doors in outside walls are labelled.",
-            "from_left": "For a door in an outside wall. Stand outside, facing the wall. Measure along the wall from its left-hand end to the nearest edge of the door. On a south wall the left end is the west end; on an east wall, the south end; on a north wall, the east end; on a west wall, the north end. Blank: the drawing chooses. Only the drawings use this."
+            "from_left": "For a door in an outside wall. Stand outside, facing the wall. Measure along the wall from its left-hand end to the nearest edge of the door. On a south wall the left end is the west end; on an east wall, the south end; on a north wall, the east end; on a west wall, the north end. Blank: the drawing chooses. Only the drawings use this.",
+            "sensor": "A door, garage door or opening sensor, on when the door is open. Leave empty if the door has none.",
+            "r_imperial": "The door's insulation as built, such as 5 for a foam-core steel door. Blank uses Manual J's default, when Manual J is set up. Only doors in outside walls are labelled."
           }
         },
         "reconfigure": {
           "title": "Door",
           "description": "A door in an outside wall, or in an internal wall between two rooms; it takes its room (or rooms) from the wall. Its sensor follows the door's contact sensor, with the rooms on each side. Sizes in {unit}, or type a unit after the number (90 cm, 3' 6\").",
           "data": {
-            "name": "Name",
             "host": "Wall it is in",
-            "sensor": "Contact sensor",
+            "name": "Name",
             "width": "Width",
             "height": "Height",
             "from_left": "Distance from the wall's left end (seen from outside)",
+            "sensor": "Contact sensor",
             "r_imperial": "R-value (ft²·°F·h/BTU)"
           },
           "data_description": {
-            "name": "Leave empty for a name from the wall.",
             "host": "An outside wall, or an internal wall for a door between two rooms.",
-            "sensor": "A door, garage door or opening sensor, on when the door is open. Leave empty if the door has none.",
+            "name": "Leave empty for a name from the wall.",
             "width": "Blank: 28 in wide for a door between two rooms, 32 in for a door to outside.",
             "height": "Blank: 80 in high.",
-            "r_imperial": "The door's insulation as built, such as 5 for a foam-core steel door. Blank uses Manual J's default, when Manual J is set up. Only doors in outside walls are labelled.",
-            "from_left": "For a door in an outside wall. Stand outside, facing the wall. Measure along the wall from its left-hand end to the nearest edge of the door. On a south wall the left end is the west end; on an east wall, the south end; on a north wall, the east end; on a west wall, the north end. Blank: the drawing chooses. Only the drawings use this."
+            "from_left": "For a door in an outside wall. Stand outside, facing the wall. Measure along the wall from its left-hand end to the nearest edge of the door. On a south wall the left end is the west end; on an east wall, the south end; on a north wall, the east end; on a west wall, the north end. Blank: the drawing chooses. Only the drawings use this.",
+            "sensor": "A door, garage door or opening sensor, on when the door is open. Leave empty if the door has none.",
+            "r_imperial": "The door's insulation as built, such as 5 for a foam-core steel door. Blank uses Manual J's default, when Manual J is set up. Only doors in outside walls are labelled."
           }
         }
       },
@@ -531,7 +718,8 @@
       "error": {
         "invalid_width": "Give a size more than 0: a number in the house's unit, or with its own unit, like 3.2 m, 12' 6\" or 14 sq ft.",
         "invalid_height": "Give a size more than 0: a number in the house's unit, or with its own unit, like 3.2 m, 12' 6\" or 14 sq ft.",
-        "invalid_from_left": "Give a distance of 0 or more, such as 1.2 m or 3' 6\"."
+        "invalid_from_left": "Give a distance of 0 or more, such as 1.2 m or 3' 6\".",
+        "invalid_r_imperial": "An R-value must be more than 0."
       }
     },
     "internal_wall": {
@@ -545,44 +733,44 @@
           "title": "Internal wall",
           "description": "A wall between two rooms. Its sensor is this room's temperature minus the other's, from each area's temperature sensor. Sizes in {unit}, or type a unit after the number (3.2 m, 12' 6\", 14 sq ft).",
           "data": {
-            "name": "Name",
             "area_id": "Room (area)",
             "other_area_id": "Room on the other side",
+            "name": "Name",
             "face": "Face of this room",
+            "open": "Open (an opening, not a wall)",
             "length": "Length",
             "height": "Height",
-            "open": "Open (an opening, not a wall)",
-            "overlap": "Overlap, where both rooms were measured",
-            "thickness": "Thickness"
+            "thickness": "Thickness",
+            "overlap": "Overlap, where both rooms were measured"
           },
           "data_description": {
             "name": "Leave empty for a name from the room.",
             "face": "Which face of this room the other room sits on (north, east, south or west). Leave blank to let the house drawing choose. Several neighbours can share one face.",
             "open": "Tick when the two rooms have an opening with no wall between them, such as an arch. The temperature difference is still measured across it.",
-            "overlap": "When both rooms were measured to take in the same floor, such as the space in front of a door set across a corner, how far their sizes reach into each other. The house drawing lets the two overlap that much. Blank: none.",
-            "thickness": "How thick the wall is, from face to face. The house drawing shows the wall as a slab this thick, with a top and edges. Blank: two thin faces."
+            "thickness": "How thick the wall is, from face to face. The house drawing shows the wall as a slab this thick, with a top and edges. Blank: two thin faces.",
+            "overlap": "When both rooms were measured to take in the same floor, such as the space in front of a door set across a corner, how far their sizes reach into each other. The house drawing lets the two overlap that much. Blank: none."
           }
         },
         "reconfigure": {
           "title": "Internal wall",
           "description": "A wall between two rooms. Its sensor is this room's temperature minus the other's, from each area's temperature sensor. Sizes in {unit}, or type a unit after the number (3.2 m, 12' 6\", 14 sq ft).",
           "data": {
-            "name": "Name",
             "area_id": "Room (area)",
             "other_area_id": "Room on the other side",
+            "name": "Name",
             "face": "Face of this room",
+            "open": "Open (an opening, not a wall)",
             "length": "Length",
             "height": "Height",
-            "open": "Open (an opening, not a wall)",
-            "overlap": "Overlap, where both rooms were measured",
-            "thickness": "Thickness"
+            "thickness": "Thickness",
+            "overlap": "Overlap, where both rooms were measured"
           },
           "data_description": {
             "name": "Leave empty for a name from the room.",
             "face": "Which face of this room the other room sits on (north, east, south or west). Leave blank to let the house drawing choose. Several neighbours can share one face.",
             "open": "Tick when the two rooms have an opening with no wall between them, such as an arch. The temperature difference is still measured across it.",
-            "overlap": "When both rooms were measured to take in the same floor, such as the space in front of a door set across a corner, how far their sizes reach into each other. The house drawing lets the two overlap that much. Blank: none.",
-            "thickness": "How thick the wall is, from face to face. The house drawing shows the wall as a slab this thick, with a top and edges. Blank: two thin faces."
+            "thickness": "How thick the wall is, from face to face. The house drawing shows the wall as a slab this thick, with a top and edges. Blank: two thin faces.",
+            "overlap": "When both rooms were measured to take in the same floor, such as the space in front of a door set across a corner, how far their sizes reach into each other. The house drawing lets the two overlap that much. Blank: none."
           }
         }
       },
@@ -616,58 +804,92 @@
           "title": "Heating register",
           "description": "A heating register: which thermostat calls for its heat, and its own fan if it has one.",
           "data": {
-            "name": "Name",
             "area_id": "Room (area)",
+            "name": "Name",
             "climate": "Thermostat",
-            "fan": "Register fan or damper",
-            "free_area_in2": "Register free area (in²)",
-            "flow_cfm": "Design airflow (CFM)",
-            "duct": "Duct, from the plenum to the register",
-            "upstream": "Upstream duct section (optional)",
-            "at_x": "Outlet east of the room's south-west corner",
-            "at_y": "Outlet north of the room's south-west corner",
-            "at_z": "Outlet height above the floor"
+            "fan": "Register fan or damper"
           },
           "data_description": {
             "name": "Leave empty for a name from the room.",
             "climate": "The thermostat of the zone whose heat comes out of this register.",
-            "fan": "Optional: a booster fan or a damper on the register.",
-            "free_area_in2": "The open area of the register's grille, from its data sheet or measured.",
-            "flow_cfm": "The airflow to this register at design. Blank: the thermal lab works it out from the room's load.",
-            "duct": "Segments separated by ';', such as '8 round 12 ft trunk cfm=400; 4 round 14 ft k=0.9'. Round: a diameter in inches. Rectangular: '10x6 rect' (inches). Length in feet, or m. Options: trunk, k= (fitting loss), cfm= (airflow carried).",
-            "upstream": "The shared section (named in the house's duct sections) this register's branch hangs off. Leave it empty to type the whole duct from the plenum above.",
-            "at_x": "Where the outlet is on the plan, from the room's south-west corner. Blank: the middle of the room.",
-            "at_y": "Where the outlet is on the plan, from the room's south-west corner. Blank: the middle of the room.",
-            "at_z": "How high the outlet is above the floor: the blank value is 0.1 m, at the floor. A ceiling outlet is near the ceiling height."
+            "fan": "Optional: a booster fan or a damper on the register."
+          },
+          "sections": {
+            "airflow": {
+              "name": "Airflow and duct",
+              "data": {
+                "flow_cfm": "Design airflow (CFM)",
+                "free_area_in2": "Register free area (in²)",
+                "duct": "Duct, from the plenum to the register",
+                "upstream": "Upstream duct section (optional)"
+              },
+              "data_description": {
+                "flow_cfm": "The airflow to this register at design. Blank: the thermal lab works it out from the room's load.",
+                "free_area_in2": "The open area of the register's grille, from its data sheet or measured.",
+                "duct": "Segments separated by ';', such as '8 round 12 ft trunk cfm=400; 4 round 14 ft k=0.9'. Round: a diameter in inches. Rectangular: '10x6 rect' (inches). Length in feet, or m. Options: trunk, k= (fitting loss), cfm= (airflow carried).",
+                "upstream": "The shared section (named in the house's duct sections) this register's branch hangs off. Leave it empty to type the whole duct from the plenum above."
+              }
+            },
+            "outlet": {
+              "name": "Outlet position",
+              "description": "Left blank, the outlet is in the middle of the room, at the floor.",
+              "data": {
+                "at_x": "Outlet east of the room's south-west corner",
+                "at_y": "Outlet north of the room's south-west corner",
+                "at_z": "Outlet height above the floor"
+              },
+              "data_description": {
+                "at_x": "Where the outlet is on the plan, from the room's south-west corner. Blank: the middle of the room.",
+                "at_y": "Where the outlet is on the plan, from the room's south-west corner. Blank: the middle of the room.",
+                "at_z": "How high the outlet is above the floor: the blank value is 0.1 m, at the floor. A ceiling outlet is near the ceiling height."
+              }
+            }
           }
         },
         "reconfigure": {
           "title": "Heating register",
           "description": "A heating register: which thermostat calls for its heat, and its own fan if it has one.",
           "data": {
-            "name": "Name",
             "area_id": "Room (area)",
+            "name": "Name",
             "climate": "Thermostat",
-            "fan": "Register fan or damper",
-            "free_area_in2": "Register free area (in²)",
-            "flow_cfm": "Design airflow (CFM)",
-            "duct": "Duct, from the plenum to the register",
-            "upstream": "Upstream duct section (optional)",
-            "at_x": "Outlet east of the room's south-west corner",
-            "at_y": "Outlet north of the room's south-west corner",
-            "at_z": "Outlet height above the floor"
+            "fan": "Register fan or damper"
           },
           "data_description": {
             "name": "Leave empty for a name from the room.",
             "climate": "The thermostat of the zone whose heat comes out of this register.",
-            "fan": "Optional: a booster fan or a damper on the register.",
-            "free_area_in2": "The open area of the register's grille, from its data sheet or measured.",
-            "flow_cfm": "The airflow to this register at design. Blank: the thermal lab works it out from the room's load.",
-            "duct": "Segments separated by ';', such as '8 round 12 ft trunk cfm=400; 4 round 14 ft k=0.9'. Round: a diameter in inches. Rectangular: '10x6 rect' (inches). Length in feet, or m. Options: trunk, k= (fitting loss), cfm= (airflow carried).",
-            "upstream": "The shared section (named in the house's duct sections) this register's branch hangs off. Leave it empty to type the whole duct from the plenum above.",
-            "at_x": "Where the outlet is on the plan, from the room's south-west corner. Blank: the middle of the room.",
-            "at_y": "Where the outlet is on the plan, from the room's south-west corner. Blank: the middle of the room.",
-            "at_z": "How high the outlet is above the floor: the blank value is 0.1 m, at the floor. A ceiling outlet is near the ceiling height."
+            "fan": "Optional: a booster fan or a damper on the register."
+          },
+          "sections": {
+            "airflow": {
+              "name": "Airflow and duct",
+              "data": {
+                "flow_cfm": "Design airflow (CFM)",
+                "free_area_in2": "Register free area (in²)",
+                "duct": "Duct, from the plenum to the register",
+                "upstream": "Upstream duct section (optional)"
+              },
+              "data_description": {
+                "flow_cfm": "The airflow to this register at design. Blank: the thermal lab works it out from the room's load.",
+                "free_area_in2": "The open area of the register's grille, from its data sheet or measured.",
+                "duct": "Segments separated by ';', such as '8 round 12 ft trunk cfm=400; 4 round 14 ft k=0.9'. Round: a diameter in inches. Rectangular: '10x6 rect' (inches). Length in feet, or m. Options: trunk, k= (fitting loss), cfm= (airflow carried).",
+                "upstream": "The shared section (named in the house's duct sections) this register's branch hangs off. Leave it empty to type the whole duct from the plenum above."
+              }
+            },
+            "outlet": {
+              "name": "Outlet position",
+              "description": "Left blank, the outlet is in the middle of the room, at the floor.",
+              "data": {
+                "at_x": "Outlet east of the room's south-west corner",
+                "at_y": "Outlet north of the room's south-west corner",
+                "at_z": "Outlet height above the floor"
+              },
+              "data_description": {
+                "at_x": "Where the outlet is on the plan, from the room's south-west corner. Blank: the middle of the room.",
+                "at_y": "Where the outlet is on the plan, from the room's south-west corner. Blank: the middle of the room.",
+                "at_z": "How high the outlet is above the floor: the blank value is 0.1 m, at the floor. A ceiling outlet is near the ceiling height."
+              }
+            }
           }
         }
       },
@@ -687,9 +909,9 @@
         "room_exists": "This area already has a room; edit that one instead.",
         "invalid_duct": "The duct could not be read. Check each segment, such as '4 round 14 ft'.",
         "invalid_upstream": "No duct section has that name: check the house's duct sections.",
-        "invalid_at_x": "Give a length such as 4.5 m or 14' 6\", with a minus sign for west or south.",
-        "invalid_at_y": "Give a length such as 4.5 m or 14' 6\", with a minus sign for west or south.",
-        "invalid_at_z": "Give a length such as 4.5 m or 14' 6\", with a minus sign for west or south."
+        "invalid_at_x": "Outlet east of the room's corner: give a length such as 4.5 m or 14' 6\", with a minus sign for west.",
+        "invalid_at_y": "Outlet north of the room's corner: give a length such as 4.5 m or 14' 6\", with a minus sign for south.",
+        "invalid_at_z": "Outlet height: give a length such as 0.1 m or 8' 0\"."
       }
     },
     "furnace": {
@@ -703,16 +925,16 @@
           "title": "Furnace",
           "description": "The furnace, from its nameplate. Manual J checks its size against the house's heat loss, and Manual D its blower against the ducts.",
           "data": {
-            "name": "Name",
             "area_id": "Room it's in (area)",
+            "name": "Name",
             "input_high_btuh": "Input, high stage (BTU/h)",
             "input_low_btuh": "Input, low stage (BTU/h)",
             "afue": "AFUE (%)",
             "blower_curve": "Blower curve"
           },
           "data_description": {
-            "name": "Leave empty for 'Furnace'.",
             "area_id": "Optional: the room the furnace stands in.",
+            "name": "Leave empty for 'Furnace'.",
             "input_high_btuh": "The gas input on the nameplate (not the output). For a one-stage furnace, this is its only input.",
             "input_low_btuh": "Optional: a two-stage furnace's low-stage input.",
             "afue": "Optional: such as 95. Without it, the output is taken as the input.",
@@ -723,16 +945,16 @@
           "title": "Furnace",
           "description": "The furnace, from its nameplate. Manual J checks its size against the house's heat loss, and Manual D its blower against the ducts.",
           "data": {
-            "name": "Name",
             "area_id": "Room it's in (area)",
+            "name": "Name",
             "input_high_btuh": "Input, high stage (BTU/h)",
             "input_low_btuh": "Input, low stage (BTU/h)",
             "afue": "AFUE (%)",
             "blower_curve": "Blower curve"
           },
           "data_description": {
-            "name": "Leave empty for 'Furnace'.",
             "area_id": "Optional: the room the furnace stands in.",
+            "name": "Leave empty for 'Furnace'.",
             "input_high_btuh": "The gas input on the nameplate (not the output). For a one-stage furnace, this is its only input.",
             "input_low_btuh": "Optional: a two-stage furnace's low-stage input.",
             "afue": "Optional: such as 95. Without it, the output is taken as the input.",
@@ -761,14 +983,14 @@
           "title": "Air conditioner",
           "description": "The air conditioner, from its nameplate or the installer. Manual J checks its size against the house's cooling load.",
           "data": {
-            "name": "Name",
             "area_id": "Room its indoor coil is in (area)",
+            "name": "Name",
             "tons": "Total Size (tons)",
             "sensible_btuh": "Sensible capacity (tons)"
           },
           "data_description": {
-            "name": "Leave empty for 'Air conditioner'.",
             "area_id": "Optional: usually the furnace's room.",
+            "name": "Leave empty for 'Air conditioner'.",
             "tons": "The nominal cooling capacity. Give a unit (3 tons, 36000 BTU/h or 10.5 kW), or leave it bare: 100 or less is tons, more than 100 is BTU/h.",
             "sensible_btuh": "Optional: the part that cools the air rather than drying it, from the expanded performance data. Without it, 75% of the total is used."
           }
@@ -777,14 +999,14 @@
           "title": "Air conditioner",
           "description": "The air conditioner, from its nameplate or the installer. Manual J checks its size against the house's cooling load.",
           "data": {
-            "name": "Name",
             "area_id": "Room its indoor coil is in (area)",
+            "name": "Name",
             "tons": "Total Size (tons)",
             "sensible_btuh": "Sensible capacity (tons)"
           },
           "data_description": {
-            "name": "Leave empty for 'Air conditioner'.",
             "area_id": "Optional: usually the furnace's room.",
+            "name": "Leave empty for 'Air conditioner'.",
             "tons": "The nominal cooling capacity. Give a unit (3 tons, 36000 BTU/h or 10.5 kW), or leave it bare: 100 or less is tons, more than 100 is BTU/h.",
             "sensible_btuh": "Optional: the part that cools the air rather than drying it, from the expanded performance data. Without it, 75% of the total is used."
           }
@@ -809,15 +1031,15 @@
           "title": "Detached building",
           "description": "A building apart from the house, such as a detached garage. Its rooms are kept out of the house's loads and sized on their own. Its design temperatures are set in Manual J.",
           "data": {
-            "name": "Name",
             "area_ids": "Rooms (areas)",
+            "name": "Name",
             "side": "Side of the house",
             "gap": "Distance from the house",
             "along": "Distance along that side"
           },
           "data_description": {
-            "name": "Leave empty for 'Detached building'.",
             "area_ids": "The rooms in the building.",
+            "name": "Leave empty for 'Detached building'.",
             "side": "Which side of the house the building is on. Leave empty to put it east of the house. A building whose rooms have an x and y typed stays where they put it, and ignores the side and distances.",
             "gap": "The space between the house and the building: from the house's outer edge on that side (its overall box, corner to corner) to the building's nearest edge, in {unit} or with a unit after the number (3.2 m, 12' 6\"). Leave empty for 2 m.",
             "along": "Where the building sits along that side, in {unit} or with a unit after the number. For a north or south side, it is measured east from the west end of the house to the building's west edge. For an east or west side, it is measured north from the south end of the house to the building's south edge. Leave empty to line the building up with that end (west for north or south, south for east or west)."
@@ -827,15 +1049,15 @@
           "title": "Detached building",
           "description": "A building apart from the house, such as a detached garage. Its rooms are kept out of the house's loads and sized on their own. Its design temperatures are set in Manual J.",
           "data": {
-            "name": "Name",
             "area_ids": "Rooms (areas)",
+            "name": "Name",
             "side": "Side of the house",
             "gap": "Distance from the house",
             "along": "Distance along that side"
           },
           "data_description": {
-            "name": "Leave empty for 'Detached building'.",
             "area_ids": "The rooms in the building.",
+            "name": "Leave empty for 'Detached building'.",
             "side": "Which side of the house the building is on. Leave empty to put it east of the house. A building whose rooms have an x and y typed stays where they put it, and ignores the side and distances.",
             "gap": "The space between the house and the building: from the house's outer edge on that side (its overall box, corner to corner) to the building's nearest edge, in {unit} or with a unit after the number (3.2 m, 12' 6\"). Leave empty for 2 m.",
             "along": "Where the building sits along that side, in {unit} or with a unit after the number. For a north or south side, it is measured east from the west end of the house to the building's west edge. For an east or west side, it is measured north from the south end of the house to the building's south edge. Leave empty to line the building up with that end (west for north or south, south for east or west)."

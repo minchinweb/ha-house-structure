@@ -37,6 +37,7 @@ from custom_components.house_structure.map_view import OutlineMapView
 from custom_components.house_structure.sheet import parse
 from custom_components.house_structure.sky import build_url, split
 from custom_components.house_structure.sun import sun_position
+from tests.forms import nest, suggested
 
 LAT, LON = 50.45, -104.6
 NOW = datetime(2026, 11, 2, 19, 5, tzinfo=UTC)
@@ -55,7 +56,7 @@ async def _add(hass: HomeAssistant, entry_id: str, kind: str, form: dict) -> Non
     )
     assert result["type"] is FlowResultType.FORM, result
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], form
+        result["flow_id"], nest(result, form)
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY, result
     await hass.async_block_till_done()
@@ -91,7 +92,7 @@ async def house(hass: HomeAssistant, aioclient_mock, freezer):
     )
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"rotation": 10.4, "unit": "in"}
+        result["flow_id"], nest(result, {"rotation": 10.4, "unit": "in"})
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
@@ -297,7 +298,9 @@ async def test_editing_a_part_does_not_reload(hass: HomeAssistant, house) -> Non
     # half as wide, and no blind
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        {"host": house["wall"].subentry_id, "width": "24", "height": "55"},
+        nest(
+            result, {"host": house["wall"].subentry_id, "width": "24", "height": "55"}
+        ),
     )
     assert result["type"] is FlowResultType.ABORT, result
     await hass.async_block_till_done()
@@ -367,7 +370,7 @@ async def test_forms_refuse_what_cannot_be(hass: HomeAssistant, house) -> None:
         (entry_id, "room"), context={"source": SOURCE_USER}
     )
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"area_id": house["master"].id}
+        result["flow_id"], nest(result, {"area_id": house["master"].id})
     )
     assert result["errors"] == {"area_id": "room_exists"}
 
@@ -376,7 +379,7 @@ async def test_forms_refuse_what_cannot_be(hass: HomeAssistant, house) -> None:
     )
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        {"area_id": house["bath"].id, "other_area_id": house["bath"].id},
+        nest(result, {"area_id": house["bath"].id, "other_area_id": house["bath"].id}),
     )
     assert result["errors"] == {"other_area_id": "invalid_other_area_id"}
 
@@ -385,7 +388,7 @@ async def test_forms_refuse_what_cannot_be(hass: HomeAssistant, house) -> None:
     )
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        {"area_ids": [house["bath"].id], "face": "N", "pitch": "steep"},
+        nest(result, {"area_ids": [house["bath"].id], "face": "N", "pitch": "steep"}),
     )
     assert result["errors"] == {"pitch": "invalid_pitch"}
 
@@ -395,12 +398,15 @@ async def test_forms_refuse_what_cannot_be(hass: HomeAssistant, house) -> None:
     )
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        {
-            "host": house["wall"].subentry_id,
-            "area_id": house["bath"].id,
-            "width": "10",
-            "height": "10",
-        },
+        nest(
+            result,
+            {
+                "host": house["wall"].subentry_id,
+                "area_id": house["bath"].id,
+                "width": "10",
+                "height": "10",
+            },
+        ),
     )
     assert result["errors"] == {"area_id": "invalid_area_id"}
 
@@ -411,7 +417,7 @@ async def test_a_window_needs_a_wall(hass: HomeAssistant, aioclient_mock) -> Non
         DOMAIN, context={"source": SOURCE_USER}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"unit": "cm"}
+        result["flow_id"], nest(result, {"unit": "cm"})
     )
     await hass.async_block_till_done()
     result = await hass.config_entries.subentries.async_init(
@@ -446,7 +452,7 @@ async def test_reconfiguring_the_house_reloads_it_once(
         DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"rotation": 0, "unit": "in"}
+        result["flow_id"], nest(result, {"rotation": 0, "unit": "in"})
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
@@ -472,16 +478,19 @@ async def test_the_sky_from_a_radiation_sensor(
     )
     # the sensor source needs its sensor
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"unit": "cm", "sky_source": "sensor"}
+        result["flow_id"], nest(result, {"unit": "cm", "sky_source": "sensor"})
     )
-    assert result["errors"] == {"sky_sensor": "invalid_sky_sensor"}
+    assert result["errors"] == {"sky": "invalid_sky_sensor"}
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {
-            "unit": "cm",
-            "sky_source": "sensor",
-            "sky_sensor": "sensor.station_radiation",
-        },
+        nest(
+            result,
+            {
+                "unit": "cm",
+                "sky_source": "sensor",
+                "sky_sensor": "sensor.station_radiation",
+            },
+        ),
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
@@ -528,14 +537,14 @@ async def test_the_rotation_is_measured_and_drawn(hass: HomeAssistant, osm) -> N
 
     # redrawing for another value saves nothing
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"rotation": 15, "unit": "cm", "preview": True}
+        result["flow_id"], nest(result, {"rotation": 15, "unit": "cm", "preview": True})
     )
     assert result["type"] is FlowResultType.FORM
     assert "rotation=15.0" in result["description_placeholders"]["map"]
     assert not hass.config_entries.async_entries(DOMAIN)
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"rotation": 15, "unit": "cm"}
+        result["flow_id"], nest(result, {"rotation": 15, "unit": "cm"})
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"]["rotation"] == 15.0
@@ -615,18 +624,10 @@ async def _new_house(hass: HomeAssistant, unit: str) -> str:
         DOMAIN, context={"source": SOURCE_USER}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"unit": unit}
+        result["flow_id"], nest(result, {"unit": unit})
     )
     await hass.async_block_till_done()
     return result["result"].entry_id
-
-
-def _suggested(result) -> dict:
-    return {
-        str(key): key.description.get("suggested_value")
-        for key in result["data_schema"].schema
-        if key.description
-    }
 
 
 async def test_sizes_in_feet_and_inches(hass: HomeAssistant, aioclient_mock) -> None:
@@ -655,9 +656,10 @@ async def test_sizes_in_feet_and_inches(hass: HomeAssistant, aioclient_mock) -> 
         (entry_id, "wall"),
         context={"source": SOURCE_RECONFIGURE, "subentry_id": wall.subentry_id},
     )
-    assert _suggested(result)["length"] == "12' 6\""
+    assert suggested(result)["length"] == "12' 6\""
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"area_id": den.id, "face": "S", "length": "long"}
+        result["flow_id"],
+        nest(result, {"area_id": den.id, "face": "S", "length": "long"}),
     )
     assert result["errors"] == {"length": "invalid_length"}
 
@@ -682,13 +684,13 @@ async def test_sizes_in_another_unit(hass: HomeAssistant, aioclient_mock) -> Non
         (entry_id, "room"),
         context={"source": SOURCE_RECONFIGURE, "subentry_id": room.subentry_id},
     )
-    shown = _suggested(result)
+    shown = suggested(result)
     assert shown["height"] == "7' 10.5\""
     assert shown["floor"] == "150.695 ft²"
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"area_id": den.id, "floor": "14 m"}
+        result["flow_id"], nest(result, {"area_id": den.id, "floor": "14 m"})
     )
-    assert result["errors"] == {"floor": "invalid_floor"}
+    assert result["errors"] == {"size": "invalid_floor"}
 
 
 async def test_a_roof_over_several_rooms(hass: HomeAssistant, aioclient_mock) -> None:
@@ -701,7 +703,7 @@ async def test_a_roof_over_several_rooms(hass: HomeAssistant, aioclient_mock) ->
         (entry_id, "roof"), context={"source": SOURCE_USER}
     )
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"area_ids": [], "face": "S", "pitch": "30"}
+        result["flow_id"], nest(result, {"area_ids": [], "face": "S", "pitch": "30"})
     )
     assert result["errors"] == {"area_ids": "invalid_area_ids"}
     await _add(
@@ -734,7 +736,7 @@ async def test_a_roof_over_several_rooms(hass: HomeAssistant, aioclient_mock) ->
         (entry_id, "roof"),
         context={"source": SOURCE_RECONFIGURE, "subentry_id": roof.subentry_id},
     )
-    assert _suggested(result)["area_ids"] == [attic.id, loft.id]
+    assert suggested(result)["area_ids"] == [attic.id, loft.id]
 
 
 async def test_diagnostics(hass: HomeAssistant, house) -> None:
@@ -794,26 +796,26 @@ async def test_rooms_beside_and_above(hass: HomeAssistant, house) -> None:
         if form is None:
             return result
         return await hass.config_entries.subentries.async_configure(
-            result["flow_id"], form
+            result["flow_id"], nest(result, form)
         )
 
     # first shown, the other rooms upstairs are ticked, less the bath, which
     # the internal wall links already
     shown = await edit()
-    assert _suggested(shown)["beside"] == [hall.id]
+    assert suggested(shown)["beside"] == [hall.id]
     assert shown["description_placeholders"]["linked"] == "Upstairs bath"
 
     form = {"area_id": house["master"].id, "floor": "18000", "height": "96"}
     result = await edit({**form, "beside": [hall.id], "above": [hall.id]})
-    assert result["errors"] == {"above": "invalid_above"}
+    assert result["errors"] == {"neighbours": "invalid_above"}
     # an L-shaped room's wing needs its width, depth and side together
     result = await edit({**form, "wing_width": "60"})
-    assert result["errors"] == {"wing_face": "invalid_wing_face"}
+    assert result["errors"] == {"wings": "invalid_wing_face"}
     result = await edit({**form, "wing_width": "60", "wing_face": "N"})
-    assert result["errors"] == {"wing_depth": "invalid_wing_depth"}
+    assert result["errors"] == {"wings": "invalid_wing_depth"}
     # or its floor area, which must be less than the room's
     result = await edit({**form, "wing_floor": "18000", "wing_face": "N"})
-    assert result["errors"] == {"wing_floor": "invalid_wing_floor"}
+    assert result["errors"] == {"wings": "invalid_wing_floor"}
     wing = {"wing_width": "60", "wing_depth": "48", "wing_face": "N"}
     result = await edit({**form, **wing, "beside": [hall.id], "above": [loft.id]})
     assert result["type"] is FlowResultType.ABORT
@@ -826,11 +828,11 @@ async def test_rooms_beside_and_above(hass: HomeAssistant, house) -> None:
     # the room's floor area
     links = {"beside": [hall.id], "above": [loft.id]}
     result = await edit({**form, **wing, **links, "wing2_width": "36"})
-    assert result["errors"] == {"wing2_face": "invalid_wing2_face"}
+    assert result["errors"] == {"wings": "invalid_wing2_face"}
     result = await edit(
         {**form, **wing, **links, "wing2_floor": "15200", "wing2_face": "E"}
     )
-    assert result["errors"] == {"wing2_floor": "invalid_wing2_floor"}
+    assert result["errors"] == {"wings": "invalid_wing2_floor"}
     wing2 = {"wing2_width": "36", "wing2_depth": "48", "wing2_face": "E"}
     result = await edit({**form, **wing, **wing2, **links})
     assert result["type"] is FlowResultType.ABORT
@@ -884,11 +886,12 @@ async def test_rooms_beside_and_above(hass: HomeAssistant, house) -> None:
     assert shown["description_placeholders"]["linked"] == "Master bedroom"
     # the same-floor rooms are ticked, and so is the master bedroom: that link
     # is real, so unticking it here is what removes it
-    assert _suggested(shown)["beside"] == sorted([house["master"].id, house["bath"].id])
+    assert suggested(shown)["beside"] == sorted([house["master"].id, house["bath"].id])
 
     # unticking the master bedroom removes the link from both rooms
     result = await hass.config_entries.subentries.async_configure(
-        shown["flow_id"], {"area_id": hall.id, "beside": [house["bath"].id]}
+        shown["flow_id"],
+        nest(shown, {"area_id": hall.id, "beside": [house["bath"].id]}),
     )
     assert result["type"] is FlowResultType.ABORT
     await hass.async_block_till_done()
@@ -926,11 +929,11 @@ async def test_an_open_link_shows_from_the_other_room(hass: HomeAssistant, house
             "subentry_id": room(house["master"].id).subentry_id,
         },
     )
-    assert _suggested(shown)["open"] == [den.id]
+    assert suggested(shown)["open"] == [den.id]
 
     # unticking it removes the link from both rooms
     result = await hass.config_entries.subentries.async_configure(
-        shown["flow_id"], {"area_id": house["master"].id}
+        shown["flow_id"], nest(shown, {"area_id": house["master"].id})
     )
     assert result["type"] is FlowResultType.ABORT
     await hass.async_block_till_done()
@@ -987,7 +990,8 @@ async def _paste(hass: HomeAssistant, entry_id: str, text: str):
     )
     # the form sends every field, so the house's unit and sky source go too
     return await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"sheet": text, "unit": "in", "sky_source": "open_meteo"}
+        result["flow_id"],
+        nest(result, {"sheet": text, "unit": "in", "sky_source": "open_meteo"}),
     )
 
 
@@ -1059,7 +1063,7 @@ async def test_the_sheet_round_trips(hass: HomeAssistant, house):
     assert "South wall" in text
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {"sheet": text, "unit": "in", "sky_source": "open_meteo"},
+        nest(result, {"sheet": text, "unit": "in", "sky_source": "open_meteo"}),
     )
     assert result["step_id"] == "sheet", result
     assert result["description_placeholders"]["added"] == "0"
@@ -1402,7 +1406,7 @@ async def test_a_sheet_sets_a_roofs_eave(hass: HomeAssistant, house):
         (entry_id, "roof"),
         context={"source": SOURCE_RECONFIGURE, "subentry_id": roof.subentry_id},
     )
-    assert _suggested(result)["eave"] == "12 in"
+    assert suggested(result)["eave"] == "12 in"
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry_id}
     )
@@ -1432,7 +1436,7 @@ async def test_a_sheet_sets_an_internal_walls_overlap(hass: HomeAssistant, house
         (entry_id, "internal_wall"),
         context={"source": SOURCE_RECONFIGURE, "subentry_id": wall.subentry_id},
     )
-    assert _suggested(result)["overlap"] == "12 in"
+    assert suggested(result)["overlap"] == "12 in"
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry_id}
     )

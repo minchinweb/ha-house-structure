@@ -31,6 +31,7 @@ from custom_components.house_structure.panel import (
     STATIC_URL,
 )
 from custom_components.house_structure.sky import build_url
+from tests.forms import nest
 
 LAT, LON = 53.5, -113.5
 SKY = {
@@ -48,7 +49,7 @@ async def _add(hass: HomeAssistant, entry_id: str, kind: str, form: dict) -> dic
     )
     assert result["type"] is FlowResultType.FORM, result
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], form
+        result["flow_id"], nest(result, form)
     )
     await hass.async_block_till_done()
     return result
@@ -71,7 +72,7 @@ async def house(hass: HomeAssistant, aioclient_mock):
         DOMAIN, context={"source": SOURCE_USER}
     )
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"rotation": 0, "unit": "m"}
+        result["flow_id"], nest(result, {"rotation": 0, "unit": "m"})
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
@@ -232,7 +233,7 @@ async def test_a_furnace_can_be_changed(hass: HomeAssistant, house) -> None:
     )
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"input_high_btuh": 70000, "name": "New"}
+        result["flow_id"], nest(result, {"input_high_btuh": 70000, "name": "New"})
     )
     assert result["type"] is FlowResultType.ABORT
     await hass.async_block_till_done()
@@ -274,7 +275,7 @@ async def test_a_building_keeps_where_it_sits(hass: HomeAssistant, house) -> Non
 
     # a blank field clears it
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"], {"area_ids": [garage], "side": "E"}
+        result["flow_id"], nest(result, {"area_ids": [garage], "side": "E"})
     )
     assert result["type"] is FlowResultType.ABORT
     await hass.async_block_till_done()
