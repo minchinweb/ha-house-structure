@@ -2512,12 +2512,46 @@ def _wall_anchors(point: Point, face: str, key: str, first: bool) -> list[Anchor
     return [Anchor(point, {"between": key}), Anchor(toward, {"toward": key})]
 
 
+def _over(a: Box, b: Box) -> tuple[Box, float, float] | None:
+    """The upper of two rooms, one right over the other, and the middle (east,
+    north) of where they overlap; None when neither is over the other."""
+    lower, upper = (a, b) if a.z <= b.z else (b, a)
+    if abs(lower.z + lower.height - upper.z) >= TOUCH:
+        return None
+    x0, x1 = _overlap(a.x, a.x + a.width, b.x, b.x + b.width)
+    y0, y1 = _overlap(a.y, a.y + a.depth, b.y, b.y + b.depth)
+    if x1 - x0 <= 0.3 or y1 - y0 <= 0.3:
+        return None
+    return upper, (x0 + x1) / 2, (y0 + y1) / 2
+
+
+def _undrawn_anchor(here: Box, there: Box, box: Box) -> Anchor | None:
+    """The anchor for a room right above or below one that is drawn, when it is not
+    itself drawn: on the drawn room's ceiling or floor, with ``data-side`` for which
+    way the other room is. ``here`` and ``there`` are the drawn room and the other
+    in the house, ``box`` the drawn room where it is drawn."""
+    over = _over(here, there)
+    if over is None:
+        return None
+    upper, x, y = over
+    above = upper is there
+    return Anchor(
+        (x + box.x - here.x, y + box.y - here.y, box.z + (box.height if above else 0)),
+        {
+            "between": _pair(here.area, there.area),
+            "upper": upper.area,
+            "side": "above" if above else "below",
+        },
+    )
+
+
 def _add_anchors(
     scene: Scene,
     real: list[Box],
     drawn: list[Box],
     parts: Parts,
     rotation: float,
+    undrawn: list[Box],
 ) -> None:
     """The points overlays draw at, worked out on the rooms as drawn (``drawn``:
     moved, when the floors are apart).
@@ -2530,8 +2564,10 @@ def _add_anchors(
     * ``data-room``: the room's centre, half way up;
     * ``data-between="a|b"`` (the two areas, sorted): the middle of the wall
       two rooms share, half way up the height they share; or, for a room over
-      another, the middle of the floor between them (half way from one to
-      the other when the floors are apart);
+      another, on the upper room's floor, in the middle of where they overlap,
+      with ``data-upper`` (the upper room's area). For the rooms right above and
+      below that are not drawn (``undrawn``: the rest of the house, when one
+      floor is drawn), see ``_undrawn_anchor``;
     * ``data-outside="area|face"``: the middle of each face with an outside
       wall part, half way up;
     * ``data-register`` (its part id), with ``data-room``: each outlet.
@@ -2562,22 +2598,27 @@ def _add_anchors(
             scene.anchors += _wall_anchors(point, face, key, a.area < b.area)
             seen.add(key)
             continue
-        lower, upper = (a, b) if a.z <= b.z else (b, a)
-        if abs(lower.z + lower.height - upper.z) >= TOUCH:
+        over = _over(a, b)
+        if over is None:
             continue
-        x0, x1 = _overlap(a.x, a.x + a.width, b.x, b.x + b.width)
-        y0, y1 = _overlap(a.y, a.y + a.depth, b.y, b.y + b.depth)
-        if x1 - x0 <= 0.3 or y1 - y0 <= 0.3:
-            continue
-        lo, up = (drawn[i], drawn[j]) if a.z <= b.z else (drawn[j], drawn[i])
-        z = (lo.z + lo.height + up.z) / 2
-        # half way between where the two rooms are drawn
-        dx = (lo.x - lower.x + up.x - upper.x) / 2
-        dy = (lo.y - lower.y + up.y - upper.y) / 2
+        upper, x, y = over
+        up = drawn[i] if upper is a else drawn[j]  # the upper room as drawn
         scene.anchors.append(
-            Anchor(((x0 + x1) / 2 + dx, (y0 + y1) / 2 + dy, z), {"between": key})
+            Anchor(
+                (x + up.x - upper.x, y + up.y - upper.y, up.z),
+                {"between": key, "upper": upper.area},
+            )
         )
         seen.add(key)
+    for here, box in zip(real, drawn, strict=True):
+        for there in undrawn:
+            key = _pair(here.area, there.area)
+            if here.area == there.area or key in seen:
+                continue
+            anchor = _undrawn_anchor(here, there, box)
+            if anchor is not None:
+                scene.anchors.append(anchor)
+                seen.add(key)
 
 
 def _add_room_anchors(
@@ -2618,18 +2659,12 @@ def _add_room_anchors(
             scene.anchors += _wall_anchors(point, face, key, area < other)
             scene.anchors.append(Anchor(beyond, {"room": other}))
             continue
-        up = abs(there.z - (here.z + here.height)) < TOUCH
-        down = abs(here.z - (there.z + there.height)) < TOUCH
-        if not (up or down):
+        anchor = _undrawn_anchor(here, there, box)
+        if anchor is None:
             continue
-        x0, x1 = _overlap(here.x, here.x + here.width, there.x, there.x + there.width)
-        y0, y1 = _overlap(here.y, here.y + here.depth, there.y, there.y + there.depth)
-        if x1 - x0 <= 0.3 or y1 - y0 <= 0.3:
-            continue
-        z = box.z + box.height if up else box.z
-        rise = LINK_RISE if up else -LINK_RISE
-        scene.anchors.append(Anchor((centre[0], centre[1], z), {"between": key}))
-        scene.anchors.append(Anchor((centre[0], centre[1], z + rise), {"room": other}))
+        x, y, z = anchor.point
+        rise = LINK_RISE if anchor.attrs["side"] == "above" else -LINK_RISE
+        scene.anchors += [anchor, Anchor((x, y, z + rise), {"room": other})]
 
 
 def _depth_key(box: Box, view: int = 0) -> float:
@@ -3529,6 +3564,7 @@ def house_svg(
             if on_level(b.floor_area or b.area)
             or (b.top_area is not None and on_level(b.top_area))
         }
+    placed = boxes
     if only is not None:
         notes = _notes_for(notes, elements, only)
         boxes = [b for b in boxes if b.area in only]
@@ -3624,7 +3660,14 @@ def house_svg(
     # the plenum goes with the floor it is on; each run's outlet with its own
     _add_runs(scene, boxes, elements, house, colours, shifts)
     _add_roofs(scene, drawn, elements, rotation, unit, defaults)
-    _add_anchors(scene, real, layers, parts, rotation)
+    # the rest of the house, each stairs room as its flight and its opening
+    undrawn = [
+        b
+        for box in placed
+        for b in (box, *([replace(box, z=box.top_z)] if box.top_z is not None else []))
+        if b not in real
+    ]
+    _add_anchors(scene, real, layers, parts, rotation, undrawn)
     _add_connections(scene, layers, elements)
     _add_positions(scene, here, unit, shape)
     _add_outline(scene, shape, unit)

@@ -502,7 +502,7 @@ function showLayers() {
 /* ---------- overlays ---------- */
 
 function anchors(svg) {
-  const out = { room: {}, between: {}, toward: {}, outside: {}, register: {} };
+  const out = { room: {}, between: {}, toward: {}, floor: {}, outside: {}, register: {} };
   for (const c of svg.querySelectorAll('[data-layer="anchors"] circle')) {
     const point = [Number(c.getAttribute("cx")), Number(c.getAttribute("cy"))];
     const d = c.dataset;
@@ -510,6 +510,8 @@ function anchors(svg) {
     // a stairs room has a point on each floor it occupies: the first (its flight) is its centre
     else if (d.room && !(d.room in out.room)) out.room[d.room] = point;
     if (d.between) out.between[d.between] = point;
+    // one room over the other: which is the upper, and which way the other is when it is not drawn
+    if (d.upper) out.floor[d.between] = { upper: d.upper, side: d.side || "" };
     if (d.toward) out.toward[d.toward] = point;
     if (d.outside) out.outside[d.outside] = point;
   }
@@ -567,10 +569,9 @@ function offEdges([dx, dy]) {
   return turned[0][1] <= turned[1][1] ? turned[0] : turned[1];
 }
 
-/* An arrow centred on (x, y) pointing along (dx, dy), its weight by its share of the largest flow,
- * its label just past its tip. */
-function arrow(g, [x, y], dir, share, colour, text) {
-  const [dx, dy] = offEdges(dir);
+/* An arrow with no label, centred on (x, y) pointing along (dx, dy), its weight by its share of
+ * the largest flow. Returns its tip. */
+function shaft(g, [x, y], [dx, dy], share, colour) {
   const length = 16 + 14 * share;
   const width = 1.5 + 4 * share;
   const head = 5 + 3 * share;
@@ -586,10 +587,35 @@ function arrow(g, [x, y], dir, share, colour, text) {
     points: [[x1, y1], [bx + px, by + py], [bx - px, by - py]].map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" "),
     fill: colour,
   }));
+  return [x1, y1];
+}
+
+/* An arrow across a wall, its label just past its tip. */
+function arrow(g, at, dir, share, colour, text) {
+  const [dx, dy] = offEdges(dir);
+  const [x1, y1] = shaft(g, at, [dx, dy], share, colour);
   // the label just past the tip, its box clear of it whichever way the arrow points
   const halfW = 0.62 * LABEL_SIZE * text.length / 2, halfH = 0.6 * LABEL_SIZE;
   const past = 4 + Math.abs(dx) * halfW + Math.abs(dy) * halfH;
   label(g, x1 + dx * past, y1 + dy * past + 0.35 * LABEL_SIZE, text, colour);
+}
+
+/* A flow through the floor between two rooms, one over the other: straight up or down, its label
+ * beside it. A plan has no up on the page, so there it is a ▲ or ▼ with the label, clear of the
+ * middle of the room. When the other room is not drawn, the label says which way it is.
+ * up: true or false, or null for no flow (the label alone). */
+function throughFloor(g, [x, y], side, up, share, colour, text) {
+  const words = side ? `${text} ${side}` : text;
+  if (state.topDown) {
+    const mark = up === null ? "" : up ? "▲ " : "▼ ";
+    label(g, x, y + (side === "above" ? -14 : 22), mark + words, colour);
+    return;
+  }
+  // a room's name is in the middle of its floor (a room alone has none): below it
+  if (side !== "above" && !state.room) y += 22;
+  if (up === null) { label(g, x, y + 4, words, colour); return; }
+  shaft(g, [x, y], [0, up ? -1 : 1], share, colour);
+  label(g, x + 10 + 0.62 * LABEL_SIZE * words.length / 2, y + 0.35 * LABEL_SIZE, words, colour);
 }
 
 function glyph(g, [x, y], symbol, text, colour) {
@@ -609,6 +635,12 @@ function drawOverlay(svg, key, data) {
 
   for (const f of data.between || []) {
     const at = where.between[pair(f.from, f.to)];
+    const floor = where.floor[pair(f.from, f.to)];
+    if (floor) {
+      const w = Number(f.w) || 0;
+      throughFloor(g, at, floor.side, (w >= 0 ? f.to : f.from) === floor.upper, share(w), COLOURS.between, watts(w));
+      continue;
+    }
     const dir = at ? across(where, f.from, f.to) : null;
     if (!dir) { missed++; continue; }
     const w = Number(f.w) || 0;
@@ -662,9 +694,14 @@ function drawDelta(svg, data) {
     const [a, b] = key.split("|");
     const ta = rooms[a], tb = rooms[b];
     if (ta == null || tb == null) continue;  // a room with no sensor: nothing to show
+    const d = ta - tb;  // positive: from a to b
+    const floor = where.floor[key];
+    if (floor) {
+      walls.push({ at, d, side: floor.side, up: (d >= 0 ? b : a) === floor.upper, colour: COLOURS.between });
+      continue;
+    }
     const dir = across(where, a, b);
     if (!dir) { missed++; continue; }
-    const d = ta - tb;  // positive: from a to b
     walls.push({ at, d, dir: d >= 0 ? dir : [-dir[0], -dir[1]], colour: COLOURS.between });
   }
   if (data.outside != null) {
@@ -695,7 +732,12 @@ function drawDelta(svg, data) {
   const largest = Math.max(DELTA_MIN, ...walls.map((w) => Math.abs(w.d)));
   for (const w of walls) {
     const text = `${fmt(Math.abs(w.d) * scale, 1)} ${unitName}`;
-    if (Math.abs(w.d) < DELTA_MIN) { label(g, w.at[0], w.at[1] + 4, text, "#555555"); continue; }
+    const none = Math.abs(w.d) < DELTA_MIN;
+    if (w.up !== undefined) {
+      throughFloor(g, w.at, w.side, none ? null : w.up, Math.sqrt(Math.abs(w.d) / largest), none ? "#555555" : w.colour, text);
+      continue;
+    }
+    if (none) { label(g, w.at[0], w.at[1] + 4, text, "#555555"); continue; }
     arrow(g, w.at, w.dir, Math.sqrt(Math.abs(w.d) / largest), w.colour, text);
   }
   const notes = svg.querySelector('[data-layer="notes"]');
@@ -749,8 +791,12 @@ function drawOverlays() {
       const shown = drawDelta(svg, state.temps);
       details.push("Temperature difference: an arrow across each wall from the warmer side to the cooler, "
         + "the way heat is expected to flow (through a wall between rooms, or to or from outside). "
+        + (state.topDown
+          ? "Between a room and one above or below it, ▲ is heat going up and ▼ is heat going down. "
+          : "Between a room and one above or below it, the arrow points straight up or down. ")
         + "A wall is left out when a room has no temperature sensor."
-        + (state.room ? " A room beside, above or below is not drawn, but its wall (or floor, or ceiling) has its arrow." : ""));
+        + (state.room ? " A room beside, above or below is not drawn, but its wall (or floor, or ceiling) has its arrow."
+          : state.part ? " A room on the floor above or below is not drawn, but the ceiling or floor to it has its arrow." : ""));
       if (!shown.outside) details.push("Temperature difference: no outside temperature (needs a weather entity), so the outside walls are left out.");
       if (!shown.drawn) details.push("Temperature difference: no wall has temperatures on both sides yet.");
       if (shown.missed) details.push(`Temperature difference: ${shown.missed} wall${shown.missed === 1 ? "" : "s"} with no place on the drawing.`);

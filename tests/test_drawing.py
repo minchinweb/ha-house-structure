@@ -1395,6 +1395,68 @@ def test_overlays_have_anchors_for_rooms_walls_and_outlets():
         assert '<g data-layer="notes">' in svg
 
 
+def _three_floors() -> dict[str, Element]:
+    """A cellar, a kitchen over it, and a bedroom over half of the kitchen."""
+    return _elements(
+        _room("cellar", width_m=4.0, depth_m=3.0, x_m=0.0, y_m=0.0, level_m=-2.4),
+        _room("kitchen", width_m=4.0, depth_m=3.0, x_m=0.0, y_m=0.0, level_m=0.0),
+        _room("bedroom", width_m=2.0, depth_m=3.0, x_m=2.0, y_m=0.0, level_m=2.4),
+    )
+
+
+def _between(svg: str) -> dict[str, tuple[float, float, str, str | None]]:
+    """Each pair of rooms one over the other: its anchor, the upper room and the side."""
+    found = re.findall(
+        r'<circle cx="([-\d.]+)" cy="([-\d.]+)"[^>]*data-between="([^"]+)" '
+        r'data-upper="([^"]+)"(?: data-side="([^"]+)")?',
+        svg,
+    )
+    return {
+        pair: (float(x), float(y), up, side or None) for x, y, pair, up, side in found
+    }
+
+
+def _room_anchor(svg: str, area: str) -> tuple[float, float]:
+    x, y = re.search(
+        rf'<circle cx="([-\d.]+)" cy="([-\d.]+)"[^>]*data-room="{area}"', svg
+    ).groups()
+    return float(x), float(y)
+
+
+@pytest.mark.parametrize("exploded", [False, True])
+def test_an_arrow_between_floors_is_on_the_upper_rooms_floor(exploded):
+    floors = {"cellar": -1, "kitchen": 0, "bedroom": 1}
+    svg = house_svg(_three_floors(), HOUSE, exploded=exploded, floors=floors)
+    between = _between(svg)
+    assert set(between) == {"cellar|kitchen", "bedroom|kitchen"}
+    for pair, upper in (("cellar|kitchen", "kitchen"), ("bedroom|kitchen", "bedroom")):
+        x, y, up, side = between[pair]
+        assert (up, side) == (upper, None)
+        # straight under the middle of the upper room, which is all over the lower
+        middle = _room_anchor(svg, upper)
+        assert x == pytest.approx(middle[0], abs=0.2)
+        assert y > middle[1]
+
+
+@pytest.mark.parametrize("top_down", [False, True])
+def test_a_floor_or_room_alone_has_anchors_for_the_rooms_above_and_below(top_down):
+    floors = {"cellar": -1, "kitchen": 0, "bedroom": 1}
+    elements = _three_floors()
+    floor = house_svg(elements, HOUSE, floors=floors, level=0, top_down=top_down)
+    alone = room_svg(elements, HOUSE, "kitchen", floors=floors, top_down=top_down)
+    for svg in (floor, alone):
+        sides = {pair: (up, side) for pair, (*_, up, side) in _between(svg).items()}
+        assert sides == {
+            "cellar|kitchen": ("kitchen", "below"),
+            "bedroom|kitchen": ("bedroom", "above"),
+        }
+    # the top floor has only the one below it
+    top = _between(house_svg(elements, HOUSE, floors=floors, level=1))
+    assert {pair: side for pair, (*_, side) in top.items()} == {
+        "bedroom|kitchen": "below"
+    }
+
+
 def _roof(id_: str, areas: list[str], face: str, pitch: float = 30.0, **data) -> Raw:
     return Raw(
         id_,
