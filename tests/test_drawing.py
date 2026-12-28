@@ -20,14 +20,6 @@ from custom_components.house_structure.constants import (
     WINDOW,
 )
 from custom_components.house_structure.drawing import (
-    _PLACED,
-    HIDDEN_DASH,
-    INNER_WALL,
-    LARGE_TEXT,
-    OPENING_FILL,
-    OPENING_GAP,
-    OUTLINE_COLOUR,
-    SLAB,
     Box,
     Label,
     Poly,
@@ -65,11 +57,19 @@ from custom_components.house_structure.drawing import (
     render,
     room_svg,
 )
+from custom_components.house_structure.drawing import INSIDE_FILL as GAP_FILL
 from custom_components.house_structure.drawing import (
-    INSIDE_FILL as GAP_FILL,
+    LARGE_TEXT,
+    OPENING_FILL,
+    OPENING_GAP,
+    OUTLINE_COLOUR,
+    SLAB,
 )
+from custom_components.house_structure.drawing import WALL_LINE as WALL_LINE_COLOUR
 from custom_components.house_structure.drawing import (
-    WALL_LINE as WALL_LINE_COLOUR,
+    _PLACED,
+    HIDDEN_DASH,
+    INNER_WALL,
 )
 from custom_components.house_structure.geometry import FEET_INCHES, FOOT
 from custom_components.house_structure.model import Element, Raw, build

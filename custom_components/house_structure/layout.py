@@ -1604,9 +1604,11 @@ class _Fit:
             for move, group in tries:
                 dx, dy = (move, 0.0) if axis == 0 else (0.0, move)
                 new = tuple(
-                    (r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy)
-                    if k in group and r is not None
-                    else r
+                    (
+                        (r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy)
+                        if k in group and r is not None
+                        else r
+                    )
                     for k, r in enumerate(rects)
                 )
                 new_cost = self.cost(_Spots(new))

@@ -146,13 +146,15 @@ def _sky(entry: ConfigEntry) -> dict[str, Any] | None:
         "source": type(coordinator).__name__,
         "last_update_success": coordinator.last_update_success,
         "readings": len(coordinator.data or []),
-        "now": None
-        if now is None
-        else {
-            "time": now.time.isoformat(),
-            "direct_normal": round(now.direct_normal, 1),
-            "diffuse": round(now.diffuse, 1),
-        },
+        "now": (
+            None
+            if now is None
+            else {
+                "time": now.time.isoformat(),
+                "direct_normal": round(now.direct_normal, 1),
+                "diffuse": round(now.diffuse, 1),
+            }
+        ),
     }
 
 

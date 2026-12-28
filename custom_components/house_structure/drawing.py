@@ -1652,9 +1652,11 @@ def _levels(
     if floors is None or not lines:
         return {r.area_id or "": r.level_m or 0.0 for line in lines for r in line}
     typed = [
-        min(r.level_m for r in line)
-        if all(r.level_m is not None for r in line)
-        else None
+        (
+            min(r.level_m for r in line)
+            if all(r.level_m is not None for r in line)
+            else None
+        )
         for line in lines
     ]
     heights = [max(r.height_m or DEFAULT_CEILING for r in line) for line in lines]
@@ -1915,9 +1917,9 @@ def _fit_house(
         for r in rooms
         if r.room_type == STAIRS and r.stairs_to and r.stairs_to != r.area_id
     }
-    paired: dict[
-        str, str
-    ] = {}  # stairs placed with their other end on the same structure
+    paired: dict[str, str] = (
+        {}
+    )  # stairs placed with their other end on the same structure
     for number, members in enumerate(structures):
         lines = _floor_lines(members, floors)
         levels.update(_levels(lines, floors))
@@ -2147,9 +2149,11 @@ def _fit_house(
                 ),
                 notes=(
                     *box.notes,
-                    f"{room.title}: L-shaped, with a wing {said}"
-                    if len(wings) == 1
-                    else f"{room.title}: with wings {said}",
+                    (
+                        f"{room.title}: L-shaped, with a wing {said}"
+                        if len(wings) == 1
+                        else f"{room.title}: with wings {said}"
+                    ),
                 ),
             )
             if any(on is None for _, _, on in _wing_boxes(box)):

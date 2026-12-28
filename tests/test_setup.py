@@ -1119,9 +1119,8 @@ async def test_a_sheet_removes_a_link_from_both_rooms(hass: HomeAssistant, house
 
     text = f"id,kind,area_id,beside\n{kitchen_sub.subentry_id},room,Kitchen,-Den\n"
     result = await _paste(hass, entry_id, text)
-    assert (
-        "Change Den: beside: Kitchen → blank"
-        in (result["description_placeholders"]["changes"])
+    assert "Change Den: beside: Kitchen → blank" in (
+        result["description_placeholders"]["changes"]
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"action": "accept"}
