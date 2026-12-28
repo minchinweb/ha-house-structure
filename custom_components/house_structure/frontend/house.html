@@ -20,17 +20,18 @@
 <style>
   :root {
     --bg: #fafafa; --card: #ffffff; --text: #212121; --muted: #727272;
-    --line: #e0e0e0; --accent: #03a9f4; --chip: #eeeeee;
+    --line: #e0e0e0; --accent: #03a9f4;
+    color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       --bg: #111111; --card: #1c1c1c; --text: #e1e1e1; --muted: #9b9b9b;
-      --line: #333333; --chip: #2a2a2a;
+      --line: #333333; color-scheme: dark;
     }
   }
   :root[data-theme="dark"] {
     --bg: #111111; --card: #1c1c1c; --text: #e1e1e1; --muted: #9b9b9b;
-    --line: #333333; --chip: #2a2a2a;
+    --line: #333333; color-scheme: dark;
   }
   * { box-sizing: border-box; }
   body {
@@ -48,12 +49,38 @@
     padding: 16px; margin-bottom: 16px; min-width: 0;
   }
   .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-  .bar .label { color: var(--muted); font-size: 12px; margin-right: 4px; }
-  button.chip {
-    border: 1px solid var(--line); background: var(--chip); color: var(--text);
-    border-radius: 16px; padding: 4px 12px; font: inherit; cursor: pointer;
+  .bar select, .bar button.icon, .segments {
+    border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text);
   }
-  button.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .bar select { font: inherit; font-size: 16px; min-height: 44px; padding: 0 10px; flex: 1 1 150px; max-width: 260px; min-width: 0; }
+  .bar button { font: inherit; color: var(--text); cursor: pointer; min-height: 44px; }
+  .bar button.icon { width: 44px; padding: 0; font-size: 18px; }
+  /* one choice of several, joined; it scrolls sideways where it does not fit */
+  .segments { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .segments.more { mask-image: linear-gradient(90deg, #000 82%, rgba(0, 0, 0, 0.2)); }
+  .segments button { border: 0; background: none; padding: 0 12px; white-space: nowrap; flex: none; }
+  .segments button + button { border-left: 1px solid var(--line); }
+  /* the text keeps its own colour, so it can be read whatever the theme's accent is */
+  .segments button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--accent) 20%, var(--card));
+    box-shadow: inset 0 -3px var(--accent); font-weight: 600;
+  }
+  .check { display: flex; gap: 8px; align-items: center; min-height: 40px; cursor: pointer; }
+  .check input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .segments button:focus-visible { outline-offset: -3px; }
+  #layers { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 12px; }
+  #layers summary { padding: 11px 14px; min-height: 44px; font-weight: 500; cursor: pointer; }
+  #layers-on { color: var(--muted); font-weight: 400; margin-left: 4px; }
+  #layer-groups {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 20px;
+    border-top: 1px solid var(--line); padding: 10px 14px;
+  }
+  #layer-groups h3 { font-size: 13px; color: var(--muted); margin: 0; }
+  @media (max-width: 600px) {
+    #layer-groups { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    #layer-groups .checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
+  }
   .drawing { text-align: center; position: relative; min-height: 120px; }
   /* the drawings are dark lines on white, so they keep a white sheet in dark mode */
   .drawing svg { width: 100%; max-width: 100%; height: auto; background: #fff; border-radius: 8px; }
@@ -84,23 +111,25 @@
 
   <section class="card">
     <h2>Drawing</h2>
-    <div class="bar" id="rooms" role="group" aria-label="Show"></div>
-    <div class="bar" id="parts" role="group" aria-label="Floors and buildings"></div>
-    <div class="bar" id="turn" role="group" aria-label="View">
-      <span class="label">View</span>
-      <button class="chip" type="button" data-turn="-1" title="Turn the view a quarter anticlockwise" aria-label="Turn anticlockwise">⟲</button>
-      <button class="chip" type="button" data-turn="1" title="Turn the view a quarter clockwise" aria-label="Turn clockwise">⟳</button>
-      <button class="chip" type="button" data-topdown="false" aria-pressed="true" title="Draw it in perspective, from one of the four corners">Isometric</button>
-      <button class="chip" type="button" data-topdown="true" aria-pressed="false" title="Draw it from straight above, as a plan (more than one floor: drawn apart)">Plan</button>
-      <span id="view-name" class="label" aria-live="polite"></span>
+    <div class="bar">
+      <div class="segments" id="parts" role="group" aria-label="Floor or building"></div>
+      <select id="rooms" aria-label="Room"></select>
     </div>
-    <div class="bar" id="floors" role="group" aria-label="Floors">
-      <span class="label">Floors</span>
-      <button class="chip" type="button" data-exploded="false">Together</button>
-      <button class="chip" type="button" data-exploded="true">Apart</button>
+    <div class="bar" id="turn">
+      <div class="segments" role="group" aria-label="View">
+        <button type="button" data-topdown="false" aria-pressed="true" title="Draw it in perspective, from one of the four corners">Isometric</button>
+        <button type="button" data-topdown="true" aria-pressed="false" title="Draw it from straight above, as a plan (more than one floor: drawn apart)">Plan</button>
+      </div>
+      <button class="icon" type="button" data-turn="-1" title="Turn the view a quarter anticlockwise" aria-label="Turn anticlockwise">⟲</button>
+      <button class="icon" type="button" data-turn="1" title="Turn the view a quarter clockwise" aria-label="Turn clockwise">⟳</button>
+      <label class="check" id="apart" title="Draw the floors one above the other up the page, so each can be seen"><input type="checkbox">Floors apart</label>
     </div>
-    <div class="bar" id="layers" role="group" aria-label="Layers"></div>
+    <details id="layers">
+      <summary>Layers <span id="layers-on"></span></summary>
+      <div id="layer-groups"></div>
+    </details>
     <div class="drawing" id="drawing" role="img" aria-label="The house, drawn from its rooms"></div>
+    <p class="hint" id="view-name" aria-live="polite"></p>
     <p class="hint" id="drawing-hint"></p>
     <ul class="notes" id="footnotes"></ul>
     <ul class="notes" id="status-notes"></ul>
@@ -185,29 +214,14 @@ function showError(text) {
 
 /* ---------- choosing what to draw ---------- */
 
-function chip(label, pressed, onclick, title) {
-  return el("button", { class: "chip", type: "button", "aria-pressed": String(pressed), title: title || label, onclick }, label);
-}
-
 // one thing at a time: a room, a floor or a detached building, or the whole house (both null)
 function choose(room, part) {
   state.room = room;
   state.part = part;
   lab.remember("house.room", room);
   lab.remember("house.part", part);
-  drawRooms();
-  drawParts();
   drawControls();
   loadDrawing();
-}
-
-function drawRooms() {
-  const choices = [{ area_id: null, name: "Whole house" }, ...state.house.rooms];
-  const whole = !state.room && !state.part;
-  document.getElementById("rooms").replaceChildren(...choices.map((r) => chip(
-    r.name, r.area_id === null ? whole : r.area_id === state.room,
-    () => choose(r.area_id, null),
-    r.floor ? `${r.name} (${r.floor})` : r.name)));
 }
 
 // each named floor, then each detached building, with the rooms it draws
@@ -231,14 +245,37 @@ function houseParts() {
   return parts;
 }
 
+// the floor or building a room is in, or null
+const partOf = (room) => houseParts().find((p) => p.areas.includes(room)) || null;
+
+// the whole house, then each floor and detached building
 function drawParts() {
   const bar = document.getElementById("parts");
   const parts = houseParts();
   bar.classList.toggle("hidden", !parts.length);
-  bar.replaceChildren(el("span", { class: "label" }, "By Floor"), ...parts.map((p) => {
-    const on = p.key === state.part;
-    return chip(p.label, on, () => choose(null, on ? null : p.key), p.title);
-  }));
+  bar.replaceChildren(...[{ key: "", label: "Whole house", title: "Every floor and building" }, ...parts].map((p) =>
+    el("button", { type: "button", "data-part": p.key, title: p.title, onclick: () => choose(null, p.key || null) }, p.label)));
+}
+
+// every room, under its floor or building
+function drawRooms() {
+  const option = (r) => el("option", { value: r.area_id }, r.name);
+  const left = new Set(state.house.rooms);
+  const groups = [];
+  for (const p of houseParts()) {
+    const rooms = [...left].filter((r) => p.areas.includes(r.area_id));
+    for (const r of rooms) left.delete(r);
+    if (rooms.length) groups.push(el("optgroup", { label: p.label }, ...rooms.map(option)));
+  }
+  const rest = [...left].map(option);
+  document.getElementById("rooms").replaceChildren(el("option", { value: "" }, "All rooms"), ...groups,
+    ...(groups.length && rest.length ? [el("optgroup", { label: "No floor" }, ...rest)] : rest));
+}
+
+// the end of the floors fades while there are more to scroll to
+function fadeParts() {
+  const bar = document.getElementById("parts");
+  bar.classList.toggle("more", bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 4);
 }
 
 // where the drawing is seen from, as words, and as the drawing's query
@@ -247,58 +284,88 @@ const seenFrom = () => state.topDown
   : `from the ${VIEWS[state.view]}`;
 const viewQuery = () => `view=${state.view}&top=${state.topDown ? 1 : 0}`;
 
+/* The layers, by group. Each is on when state[key] is, and remembered as house.<key>.
+ * room: false where a room drawn alone has none (it has its own arrows to the rooms it links
+ * to, and its name is in the list of rooms); plan: false where a plan has none. */
+const LAYERS = [
+  { group: "Structure", key: "roofs", label: "Roofs" },
+  { group: "Structure", key: "hidden", label: "Hidden edges", plan: false,  // from above, nothing is behind a wall
+    title: "Each room's outline dashed where a wall stands in front of it, and the tops of faces with no wall: dashed where open to a neighbour, thin where no wall is typed yet" },
+  { group: "Structure", key: "links", label: "Connections", room: false,
+    title: "A line between each two rooms given as next to, above or below each other (dashed: open to each other)" },
+  { group: "Labels", key: "names", label: "Room names", room: false },
+  { group: "Labels", key: "dims", label: "Dimensions" },
+  { group: "Labels", key: "rvalues", label: "R-values" },
+  { group: "Labels", key: "positions", label: "Positions", room: false,
+    title: "The origin (the house's south-west corner), and where each room with a typed position is from it; rooms fitted to the others have no pin" },
+  // the labels can be drawn larger (drawing.py LARGE_TEXT): how they look, so not named as a layer that is on
+  { group: "Labels", key: "bigText", label: "Large text", look: true, redraw: true,
+    title: "Draw the labels (sizes, R-values, temperature differences) larger" },
+  { group: "Heat", key: "runs", label: "Heating runs" },
+  // needs the rooms' temperature sensors
+  { group: "Heat", key: "delta", label: "Temperature difference", toggle: () => toggleDelta(),
+    title: "The temperature difference across each wall, with an arrow for the way heat is expected to flow" },
+];
+
+function toggleLayer(layer) {
+  if (layer.toggle) { layer.toggle(); return; }
+  state[layer.key] = !state[layer.key];
+  lab.remember(`house.${layer.key}`, state[layer.key]);
+  drawControls();
+  if (layer.redraw) loadDrawing();
+  else showLayers();
+}
+
+// every layer's checkbox, with its layer: made again only when the overlays change,
+// so the one being used keeps the keyboard's focus
+let layerBoxes = [];
+function drawLayers() {
+  // overlays only mean something for the whole house
+  const overlays = state.overlays.map((o) => ({
+    group: "Heat", label: o.title, whole: true, isOn: () => state.on.has(o.key), toggle: () => toggleOverlay(o.key),
+  }));
+  layerBoxes = [...LAYERS, ...overlays].map((layer) => {
+    const input = el("input", { type: "checkbox", onchange: () => toggleLayer(layer) });
+    return { layer, input, node: el("label", { class: "check", title: layer.title || layer.label }, input, layer.label) };
+  });
+  document.getElementById("layer-groups").replaceChildren(...["Structure", "Labels", "Heat"].map((name) =>
+    el("div", { role: "group", "aria-label": name }, el("h3", {}, name),
+      el("div", { class: "checks" }, ...layerBoxes.filter((b) => b.layer.group === name).map((b) => b.node)))));
+}
+
+// the controls as the choices are now
 function drawControls() {
   const whole = !state.room && !state.part;
-  document.getElementById("view-name").textContent = seenFrom();
+  const part = state.room ? partOf(state.room)
+    : state.part ? houseParts().find((p) => p.key === state.part) || null : null;
+  const room = state.house && state.house.rooms.find((r) => r.area_id === state.room);
+  document.getElementById("view-name").textContent = `${room ? room.name : part ? part.label : "Whole house"}, ${seenFrom()}`;
+  const bar = document.getElementById("parts");
+  for (const b of bar.children) {
+    // a room with no floor or building is in none of them
+    const on = whole ? !b.dataset.part : Boolean(part) && b.dataset.part === part.key;
+    b.setAttribute("aria-pressed", String(on));
+    if (!on) continue;
+    if (b.offsetLeft < bar.offsetLeft + bar.scrollLeft) bar.scrollLeft = b.offsetLeft - bar.offsetLeft;
+    const past = b.offsetLeft - bar.offsetLeft + b.offsetWidth - bar.clientWidth;
+    if (past > bar.scrollLeft) bar.scrollLeft = past;
+  }
+  fadeParts();
+  document.getElementById("rooms").value = state.room || "";
   for (const b of document.querySelectorAll("#turn button[data-topdown]")) {
     b.setAttribute("aria-pressed", String(b.dataset.topdown === String(state.topDown)));
   }
-  // floors and overlays only mean something for the whole house; from above,
-  // the floors are always drawn apart
-  document.getElementById("floors").classList.toggle("hidden", !whole || state.topDown);
-  for (const b of document.querySelectorAll("#floors button")) {
-    b.setAttribute("aria-pressed", String(b.dataset.exploded === String(state.exploded)));
+  // only the whole house has floors to draw apart; from above, they always are
+  document.getElementById("apart").classList.toggle("hidden", !whole || state.topDown);
+  document.querySelector("#apart input").checked = state.exploded;
+  const on = [];
+  for (const { layer, input, node } of layerBoxes) {
+    const usable = !(state.room && layer.room === false) && !(state.topDown && layer.plan === false) && !(layer.whole && !whole);
+    input.checked = layer.isOn ? layer.isOn() : state[layer.key];
+    node.classList.toggle("hidden", !usable);
+    if (usable && input.checked && !layer.look) on.push(layer.label);
   }
-  const chips = [el("span", { class: "label" }, "Show"),
-    chip("Heating runs", state.runs, () => {
-      state.runs = !state.runs; lab.remember("house.runs", state.runs); drawControls(); showLayers();
-    }),
-    chip("Roofs", state.roofs, () => {
-      state.roofs = !state.roofs; lab.remember("house.roofs", state.roofs); drawControls(); showLayers();
-    }),
-    // from above, nothing is behind a wall, so the drawing has no hidden edges
-    state.topDown ? null : chip("Hidden edges", state.hidden, () => {
-      state.hidden = !state.hidden; lab.remember("house.hidden", state.hidden); drawControls(); showLayers();
-    }, "Each room's outline dashed where a wall stands in front of it, and the tops of faces with no wall: dashed where open to a neighbour, thin where no wall is typed yet"),
-    chip("Dimensions", state.dims, () => {
-      state.dims = !state.dims; lab.remember("house.dims", state.dims); drawControls(); showLayers();
-    }),
-    chip("R-values", state.rvalues, () => {
-      state.rvalues = !state.rvalues; lab.remember("house.rvalues", state.rvalues); drawControls(); showLayers();
-    }),
-    // a room drawn alone has its own arrows to the rooms it links to, and its name on its chip
-    state.room ? null : chip("Connections", state.links, () => {
-      state.links = !state.links; lab.remember("house.links", state.links); drawControls(); showLayers();
-    }, "A line between each two rooms given as next to, above or below each other (dashed: open to each other)"),
-    state.room ? null : chip("Room names", state.names, () => {
-      state.names = !state.names; lab.remember("house.names", state.names); drawControls(); showLayers();
-    }),
-    state.room ? null : chip("Positions", state.positions, () => {
-      state.positions = !state.positions; lab.remember("house.positions", state.positions); drawControls(); showLayers();
-    }, "The origin (the house's south-west corner), and where each room with a typed position is from it; rooms fitted to the others have no pin"),
-    // the temperature difference across the walls: needs the rooms' temperature sensors
-    chip("Temperature difference", state.delta, toggleDelta,
-      "The temperature difference across each wall, with an arrow for the way heat is expected to flow"),
-    // the labels can be drawn larger (drawing.py LARGE_TEXT), for a room, a floor or the house
-    chip("Large text", state.bigText, () => {
-      state.bigText = !state.bigText; lab.remember("house.bigText", state.bigText); drawControls(); loadDrawing();
-    }, "Draw the labels (sizes, R-values, temperature differences) larger")];
-  if (whole) {
-    for (const o of state.overlays) {
-      chips.push(chip(o.title, state.on.has(o.key), () => toggleOverlay(o.key)));
-    }
-  }
-  document.getElementById("layers").replaceChildren(...chips.filter(Boolean));
+  document.getElementById("layers-on").textContent = on.join(", ") || "None";
 }
 
 /* ---------- the drawing ---------- */
@@ -407,7 +474,7 @@ function showLayers() {
     g.style.display = state.roofs ? "" : "none";
   }
   // the hidden edges, and the dashed tops of faces open to a neighbour; a plan
-  // has no chip for them, and shows its open faces
+  // has no checkbox for them, and shows its open faces
   for (const g of svg.querySelectorAll('[data-layer="hidden"]')) {
     g.style.display = state.hidden || state.topDown ? "" : "none";
   }
@@ -754,6 +821,7 @@ function overlaysChanged(list) {
   for (const o of state.overlays) {
     if (state.on.has(o.key) && !state.timers[o.key]) startOverlay(o);
   }
+  drawLayers();
   drawControls();
   drawOverlays();
 }
@@ -814,19 +882,28 @@ async function load() {
   state.part = !state.room && houseParts().some((p) => p.key === savedPart) ? savedPart : null;
   drawRooms();
   drawParts();
+  drawLayers();
   drawControls();
   drawEquipment();
   await loadDrawing();
 }
 
-for (const b of document.querySelectorAll("#floors button")) {
-  b.addEventListener("click", () => {
-    state.exploded = b.dataset.exploded === "true";
-    lab.remember("house.exploded", state.exploded);
-    drawControls();
-    loadDrawing();
-  });
-}
+document.getElementById("rooms").addEventListener("change", (event) => {
+  // back to all the rooms: of the floor or building the room is in
+  const part = event.target.value ? null : partOf(state.room);
+  choose(event.target.value || null, part && part.key);
+});
+document.getElementById("parts").addEventListener("scroll", fadeParts);
+window.addEventListener("resize", fadeParts);
+document.querySelector("#apart input").addEventListener("change", (event) => {
+  state.exploded = event.target.checked;
+  lab.remember("house.exploded", state.exploded);
+  drawControls();
+  loadDrawing();
+});
+document.getElementById("layers").addEventListener("toggle", (event) => {
+  lab.remember("house.layersOpen", event.target.open);
+});
 for (const b of document.querySelectorAll("#turn button[data-turn]")) {
   b.addEventListener("click", () => {
     state.view = (state.view + Number(b.dataset.turn) + 4) % 4;
@@ -857,6 +934,7 @@ state.positions = lab.recall("house.positions", false) === true;
 state.delta = lab.recall("house.delta", false) === true;
 state.bigText = lab.recall("house.bigText", true) !== false;
 state.on = new Set(lab.recall("house.overlays", []));
+document.getElementById("layers").open = lab.recall("house.layersOpen", false) === true;
 lab.applyTheme();
 if (state.delta) startDelta();
 load().then(() => lab.subscribe((event) => overlaysChanged(event.overlays), { type: "house_structure/overlays" })

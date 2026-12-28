@@ -3,6 +3,7 @@ Changelog
 
 .. release:: unreleased
 
+  - :feature:`-` **The House tab's controls are tidier**: the whole house, its floors and its detached buildings are one switch, the rooms are a list grouped by floor, and **Floors apart** is a checkbox. The layers are checkboxes in a **Layers** section, grouped as structure, labels and heat; it starts closed, and names the layers that are on. The choices made before are kept.
   - :feature:`-` **The forms are in order, and in sections**: each form starts with what the part is, where it goes and its size, and related fields are together (a room's neighbours, a basement's depth, wings, position; a window's glass and its blind; a register's duct and its outlet; the house's sky and its heating ducts). Optional sections start closed until something in them is filled in or needs correcting. The sheet's columns are grouped the same way; a sheet exported before still pastes in.
   - :bug:`-` Sizes and links that could not be read on the room form (**Open to**, the room the stairs go to, the wall depth below ground), the house's basement wall depth and a door's R-value showed an error code; they now say what to correct.
   - :feature:`-` **Hidden edges are dashed**: in the isometric view, each room's floor outline and the vertical edges of its corners and its outside walls' ends are drawn again dashed over the walls, so a room shows through the walls in front of it, as in a drafting drawing. Edges in sight still look solid. The **Hidden edges** chip on the House tab turns them off; a Plan has none.

@@ -209,13 +209,17 @@ detached buildings. The tab you were on is remembered, and is in the address
 
 Above the drawing:
 
-- **View** turns it a quarter turn at a time, to look from the south-west,
-  north-west, north-east or south-east corner.
-- **Floors** draws the house's floors together, stacked as they are built, or
-  apart, one above the other up the page, so an upper floor doesn't hide the
-  one under it. A room less than 3 1/2 ft above a floor's lowest room (a
+- **Whole house**, a floor or a detached building: one is drawn at a time. The
+  list beside them draws one room on its own.
+- **Isometric** or **Plan** (from straight above). The arrows turn the drawing a
+  quarter turn at a time, to look from the south-west, north-west, north-east
+  or south-east corner.
+- **Floors apart** draws the whole house's floors one above the other up the
+  page, so an upper floor doesn't hide the one under it; without it they are
+  stacked as they are built. A room less than 3 1/2 ft above a floor's lowest room (a
   split level's half flight) stays on that floor.
-- **Show** switches the layers: the **heating runs** (on to start with), the
+- **Layers** opens a list of what to show, and names what is on while it is
+  closed: the **heating runs** (on to start with), the
   **roofs** (off, as they hide the rooms), the **dimensions** (the rooms'
   sizes, and the building outline dashed round the main floor, with its
   overall size), the **temperature difference**, and
@@ -537,7 +541,7 @@ used `window.parent.hassConnection` as a sidebar panel of its own still works.
 
 ### Drawing over the house
 
-An overlay adds a chip to the House tab; switched on, the tab asks your
+An overlay adds a checkbox to the House tab's **Layers**, under Heat; switched on, the tab asks your
 websocket command for flows in watts and draws them as arrows and labels on the
 house. Register it as you would a tab, in `hass.data["house_structure_overlays"]`
 with the event `house_structure_overlays_updated`:
