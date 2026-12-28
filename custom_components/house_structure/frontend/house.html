@@ -49,12 +49,12 @@
     padding: 16px; margin-bottom: 16px; min-width: 0;
   }
   .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-  .bar select, .bar button.icon, .segments {
+  .bar select, .bar button.icon, .segments, .zoom button, .again {
     border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text);
   }
   .bar select { font: inherit; font-size: 16px; min-height: 44px; padding: 0 10px; flex: 1 1 150px; max-width: 260px; min-width: 0; }
-  .bar button { font: inherit; color: var(--text); cursor: pointer; min-height: 44px; }
-  .bar button.icon { width: 44px; padding: 0; font-size: 18px; }
+  .bar button, .zoom button, .again { font: inherit; color: var(--text); cursor: pointer; min-height: 44px; }
+  .bar button.icon, .zoom button { width: 44px; padding: 0; font-size: 18px; }
   /* one choice of several, joined; it scrolls sideways where it does not fit */
   .segments { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .segments.more { mask-image: linear-gradient(90deg, #000 82%, rgba(0, 0, 0, 0.2)); }
@@ -91,6 +91,19 @@
     display: flex; align-items: center; justify-content: center;
     color: var(--text); font-weight: 500;
   }
+  /* the zoom buttons have their own row, and stay in sight while a tall drawing is scrolled past */
+  .zoom { position: sticky; top: 8px; z-index: 1; display: flex; gap: 6px; margin-bottom: 6px; pointer-events: none; }
+  .zoom button { pointer-events: auto; }
+  .zoom button.fit { width: auto; padding: 0 12px; font-size: inherit; }
+  .zoom button:disabled { color: var(--muted); cursor: default; opacity: 0.6; }
+  /* one finger scrolls the page until the drawing is zoomed in, then it moves the drawing */
+  .drawing { touch-action: pan-y; }
+  .drawing.zoomed { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+  .drawing.zoomed.moving { cursor: grabbing; }
+  .again { padding: 0 14px; margin-top: 8px; }
+  #key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 13px; }
+  #key span { display: inline-flex; align-items: center; gap: 6px; }
+  #key i { width: 18px; height: 4px; border-radius: 2px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; }
   .part { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; }
   .row { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px dashed var(--line); }
@@ -128,7 +141,15 @@
       <summary>Layers <span id="layers-on"></span></summary>
       <div id="layer-groups"></div>
     </details>
-    <div class="drawing" id="drawing" role="img" aria-label="The house, drawn from its rooms"></div>
+    <div>
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in (or pinch, or hold Ctrl and scroll)">+</button>
+        <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out (or pinch, or hold Ctrl and scroll)">−</button>
+        <button type="button" id="zoom-fit" class="fit" title="Show the whole drawing again">Fit</button>
+      </div>
+      <div class="drawing" id="drawing" role="img" aria-label="The house, drawn from its rooms"></div>
+    </div>
+    <div id="key" role="group" aria-label="Arrow colours" hidden></div>
     <p class="hint" id="view-name" aria-live="polite"></p>
     <p class="hint" id="drawing-hint"></p>
     <ul class="notes" id="footnotes"></ul>
@@ -160,6 +181,11 @@ const CFM = 0.000471947;  // m³/s
 const INWC = 249.089;  // Pa
 // overlay colours: on a white sheet in either theme
 const COLOURS = { between: "#ef6c00", gain: "#d32f2f", loss: "#1e6fd9", heat: "#d84315", sun: "#f9a825" };
+// what each colour says, for the key under the drawing
+const KEY = {
+  between: "Heat between rooms", loss: "Heat going outside", gain: "Heat coming in from outside",
+  heat: "From the heating", sun: "From the sun",
+};
 // the corner the drawing looks from, by quarter turns (drawing.py VIEWS)
 const VIEWS = ["south-west", "north-west", "north-east", "south-east"];
 // from above, the side at the top of the page, by the same quarter turns (drawing.py UP_BY_VIEW)
@@ -313,7 +339,7 @@ function toggleLayer(layer) {
   lab.remember(`house.${layer.key}`, state[layer.key]);
   drawControls();
   if (layer.redraw) loadDrawing();
-  else showLayers();
+  else { showLayers(); drawOverlays(); }  // the overlays' labels keep clear of the drawing's own
 }
 
 // every layer's checkbox, with its layer: made again only when the overlays change,
@@ -414,19 +440,22 @@ async function loadDrawing() {
       + "The heating runs go from the plenum to each register; they are schematic.";
   }
   const ticket = ++drawingTicket;
+  const topDown = state.topDown;
   box.classList.add("busy");
   box.setAttribute("aria-busy", "true");
   let text;
   try {
     const response = await fetch(url, { cache: "no-store" });
-    if (!response.ok) throw new Error(String(response.status));
+    if (!response.ok) throw Object.assign(new Error(), { status: response.status });
     text = await response.text();
   } catch (err) {
     if (ticket !== drawingTicket) return;
     box.classList.remove("busy");
     box.removeAttribute("aria-busy");
-    box.replaceChildren();
-    hint.textContent = "Nothing to draw yet: give the rooms their sizes.";
+    // 404 is the server's answer when there are no rooms to draw
+    if (err.status === 404) noDrawing("Nothing to draw yet: give the rooms their sizes.");
+    else noDrawing(err.status ? `Home Assistant could not make this drawing (error ${err.status}). Its log may say why.`
+      : "Could not reach Home Assistant for the drawing. Check the connection.", true);
     return;
   }
   if (ticket !== drawingTicket) return;  // a newer choice was made meanwhile
@@ -435,10 +464,25 @@ async function loadDrawing() {
   // our own server's drawing, with every name escaped (drawing.py)
   const doc = new DOMParser().parseFromString(text, "image/svg+xml");
   const svg = doc.documentElement;
-  if (svg.nodeName !== "svg") { box.replaceChildren(); return; }
+  if (svg.nodeName !== "svg") { noDrawing("Home Assistant's answer was not a drawing.", true); return; }
   captionNotes = takeCaptions(svg);
   box.replaceChildren(document.importNode(svg, true));
+  drawnTopDown = topDown;
+  resetZoom();
   showLayers();
+  drawOverlays();
+}
+
+// whether the drawing shown is a plan (state.topDown is the one asked for)
+let drawnTopDown = false;
+
+// in place of a drawing: why there is none, and a way to try again
+function noDrawing(why, retry = false) {
+  document.getElementById("drawing").replaceChildren();
+  document.getElementById("drawing-hint").replaceChildren(why,
+    ...(retry ? [el("br"), el("button", { class: "again", type: "button", onclick: loadDrawing }, "Try again")] : []));
+  captionNotes = [];
+  resetZoom();
   drawOverlays();
 }
 
@@ -499,6 +543,121 @@ function showLayers() {
   }
 }
 
+/* ---------- zoom ---------- */
+
+const ZOOM_MAX = 8;
+const ZOOM_STEP = 1.5;
+// how far in, the corner of the drawing in view, and the whole drawing's size (its own units)
+const zoom = { k: 1, x: 0, y: 0, width: 0, height: 0 };
+
+function resetZoom() {
+  const svg = currentSvg();
+  const whole = svg && svg.viewBox.baseVal;
+  Object.assign(zoom, { k: 1, x: 0, y: 0, width: whole ? whole.width : 0, height: whole ? whole.height : 0 });
+  showZoom();
+}
+
+function showZoom() {
+  const svg = currentSvg();
+  const box = document.getElementById("drawing");
+  if (svg) {
+    const w = zoom.width / zoom.k, h = zoom.height / zoom.k;
+    zoom.x = Math.min(Math.max(zoom.x, 0), zoom.width - w);
+    zoom.y = Math.min(Math.max(zoom.y, 0), zoom.height - h);
+    svg.setAttribute("viewBox", `${zoom.x} ${zoom.y} ${w} ${h}`);
+  }
+  const zoomed = zoom.k > 1;
+  box.classList.toggle("zoomed", zoomed);
+  // the arrow keys move a drawing that is zoomed in
+  if (zoomed) box.tabIndex = 0; else box.removeAttribute("tabindex");
+  document.getElementById("zoom-in").disabled = !svg || zoom.k >= ZOOM_MAX;
+  document.getElementById("zoom-out").disabled = document.getElementById("zoom-fit").disabled = !zoomed;
+}
+
+// zoom to k, keeping what is at (x, y) in the window where it is
+function zoomTo(k, x, y) {
+  const svg = currentSvg();
+  if (!svg) return;
+  const at = svg.getBoundingClientRect();
+  const across = x === undefined ? 0.5 : (x - at.left) / at.width;
+  const down = y === undefined ? 0.5 : (y - at.top) / at.height;
+  const held = [zoom.x + across * zoom.width / zoom.k, zoom.y + down * zoom.height / zoom.k];
+  zoom.k = Math.min(Math.max(k, 1), ZOOM_MAX);
+  if (zoom.k < 1.02) zoom.k = 1;
+  zoom.x = held[0] - across * zoom.width / zoom.k;
+  zoom.y = held[1] - down * zoom.height / zoom.k;
+  showZoom();
+  resizeLabels();
+}
+
+// move the drawing by so many pixels of the window
+function moveBy(dx, dy) {
+  const svg = currentSvg();
+  if (!svg) return;
+  const perPx = zoom.width / zoom.k / (svg.getBoundingClientRect().width || 1);
+  zoom.x -= dx * perPx;
+  zoom.y -= dy * perPx;
+  showZoom();
+}
+
+// the overlays' labels stay one size on the screen: drawn again once a zoom or resize is over
+let resizing = null;
+function resizeLabels() {
+  clearTimeout(resizing);
+  resizing = setTimeout(drawOverlays, 120);
+}
+
+function startZoom() {
+  const box = document.getElementById("drawing");
+  const down = new Map();  // the fingers (or mouse button) on the drawing
+  const middle = (ps) => [(ps[0].x + ps[1].x) / 2, (ps[0].y + ps[1].y) / 2];
+  const apart = (ps) => Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y) || 1;
+  box.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    down.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (zoom.k > 1) { box.setPointerCapture(e.pointerId); box.classList.add("moving"); }
+  });
+  box.addEventListener("pointermove", (e) => {
+    if (!down.has(e.pointerId)) return;
+    const before = [...down.values()];
+    down.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const after = [...down.values()];
+    if (after.length === 2) {
+      const [x0, y0] = middle(before), [x1, y1] = middle(after);
+      zoomTo(zoom.k * apart(after) / apart(before), x1, y1);
+      moveBy(x1 - x0, y1 - y0);
+    } else if (after.length === 1 && zoom.k > 1) {
+      moveBy(after[0].x - before[0].x, after[0].y - before[0].y);
+    }
+  });
+  const up = (e) => { down.delete(e.pointerId); if (!down.size) box.classList.remove("moving"); };
+  for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, up);
+  // two fingers are the drawing's, not the page's
+  box.addEventListener("touchmove", (e) => { if (e.touches.length > 1 || zoom.k > 1) e.preventDefault(); }, { passive: false });
+  // a trackpad's pinch comes as Ctrl and scroll; a plain scroll still moves the page
+  box.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const lines = e.deltaMode === 1 ? 16 : 1;
+    zoomTo(zoom.k * Math.exp(-Math.max(-60, Math.min(60, e.deltaY * lines)) / 150), e.clientX, e.clientY);
+  }, { passive: false });
+  box.addEventListener("keydown", (e) => {
+    const step = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[e.key];
+    if (!step || zoom.k === 1) return;
+    e.preventDefault();
+    moveBy(...step);
+  });
+  document.getElementById("zoom-in").addEventListener("click", () => zoomTo(zoom.k * ZOOM_STEP));
+  document.getElementById("zoom-out").addEventListener("click", () => zoomTo(zoom.k / ZOOM_STEP));
+  document.getElementById("zoom-fit").addEventListener("click", () => zoomTo(1));
+  let width = 0;
+  new ResizeObserver(() => {
+    if (box.clientWidth === width) return;
+    width = box.clientWidth;
+    resizeLabels();
+  }).observe(box);
+}
+
 /* ---------- overlays ---------- */
 
 function anchors(svg) {
@@ -545,21 +704,91 @@ function houseCentre(rooms) {
   return [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
 }
 
-const LABEL_SIZE = 11;  // px
-function label(g, x, y, text, colour) {
-  g.append(svgEl("text", {
-    x: x.toFixed(1), y: y.toFixed(1), fill: colour, "font-size": String(LABEL_SIZE), "font-weight": "600",
-    "text-anchor": "middle", stroke: "#ffffff", "stroke-width": "3", "paint-order": "stroke",
-  }, text));
+const LABEL_SIZE = 11;  // in the drawing's units, and the fewest pixels on the screen
+const LARGE_TEXT = 1.6;  // as the drawing's own labels (drawing.py)
+// while the overlays are drawn: their labels' size, what arrows are scaled by to match, what
+// labels must keep clear of (boxes: left, top, right, bottom), and the labels to place
+const pen = { size: LABEL_SIZE, scale: 1, taken: [], waiting: [], used: new Set() };
+
+function startPen(svg) {
+  const wide = svg.getBoundingClientRect().width;  // 0 while the tab is hidden
+  const px = wide ? wide / zoom.width : 1;
+  pen.size = Math.max(LABEL_SIZE * (state.bigText ? LARGE_TEXT : 1), LABEL_SIZE / px) / zoom.k;
+  pen.scale = pen.size / LABEL_SIZE;
+  pen.waiting = [];
+  pen.used = new Set();
+  pen.taken = [];
+  for (const t of svg.querySelectorAll("text")) {
+    const layer = t.closest("[data-layer]");
+    if (layer && layer.style.display === "none") continue;
+    const b = t.getBBox();
+    if (b.width) pen.taken.push([b.x, b.y, b.x + b.width, b.y + b.height]);
+  }
 }
 
-/* The drawing's edges run at 30°, 90° and 150° on the page (drawing.py project), and an
+// how far a room's name reaches up and down from the middle of its floor
+const nameHalf = () => 8 * (state.bigText ? LARGE_TEXT : 1);
+
+// a label to place with its middle at (x, y), or near ``by`` (its arrow) where that is taken
+function label(x, y, text, colour, by) {
+  pen.waiting.push({ x, y, text, colour, by });
+}
+
+const shared = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0]))
+  * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+
+/* The labels, once every arrow is drawn: each where it is wanted, or at the nearest place round
+ * its arrow that is clear of the other labels and arrows (or the least covered, if none is). */
+function placeLabels(g) {
+  const { size } = pen;
+  for (const { x, y, text, colour, by } of pen.waiting) {
+    const halfW = 0.3 * size * text.length + 0.2 * size, halfH = 0.6 * size;
+    // further out the same way first, then round the arrow
+    const out = unit(x - by[0], y - by[1]) || [0, -1];
+    const places = [0, 0.5, 1, 1.5].map((n) => [x + out[0] * n * size, y + out[1] * n * size]);
+    for (const ring of [1, 1.8, 2.8, 4]) {
+      for (let turn = 0; turn < 12; turn++) {
+        const a = turn * Math.PI / 6;
+        places.push([by[0] + Math.cos(a) * (halfW + ring * size), by[1] + Math.sin(a) * (halfH + ring * size)]);
+      }
+    }
+    let best = null, least = Infinity;
+    for (const [px, py] of places) {
+      const box = [px - halfW, py - halfH, px + halfW, py + halfH];
+      const outside = 4 * halfW * halfH - shared(box, [0, 0, zoom.width, zoom.height]);
+      const covered = 2 * outside + pen.taken.reduce((sum, t) => sum + shared(box, t), 0);
+      if (covered < least - 0.01) { least = covered; best = { px, py, box }; }
+      if (covered < 0.01) break;
+    }
+    pen.taken.push(best.box);
+    // a line back to the arrow of a label that had to go far
+    const far = Math.hypot(Math.max(0, Math.abs(best.px - by[0]) - halfW), Math.max(0, Math.abs(best.py - by[1]) - halfH));
+    if (far > 3.2 * size) {
+      g.append(svgEl("line", {
+        x1: by[0].toFixed(1), y1: by[1].toFixed(1),
+        x2: Math.min(Math.max(by[0], best.box[0]), best.box[2]).toFixed(1),
+        y2: Math.min(Math.max(by[1], best.box[1]), best.box[3]).toFixed(1),
+        stroke: colour, "stroke-width": (0.08 * size).toFixed(2),
+      }));
+    }
+    g.append(svgEl("text", {
+      x: best.px.toFixed(1), y: (best.py + 0.35 * size).toFixed(1), fill: colour,
+      "font-size": size.toFixed(2), "font-weight": "600", "text-anchor": "middle",
+      stroke: "#ffffff", "stroke-width": (0.27 * size).toFixed(2), "paint-order": "stroke",
+    }, text));
+  }
+  pen.waiting = [];
+}
+
+/* The drawing's edges run at/* The drawing's edges run at 30°, 90° and 150° on the page (drawing.py project), and an
  * arrow through the middle of a wall points along one of them, so it would lie on the
  * room's lines. One that near an edge's angle is turned to half way to the next edge's
- * (30° off), whichever way points more up the page. */
+ * (30° off), whichever way points more up the page. A plan's walls run up and across the
+ * page, and an arrow goes square through them. */
 const EDGE_ANGLES = [30, 90, 150];
 const EDGE_NEAR = 12;  // degrees
 function offEdges([dx, dy]) {
+  if (drawnTopDown) return Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
   const angle = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 180;
   if (!EDGE_ANGLES.some((e) => Math.abs(angle - e) < EDGE_NEAR)) return [dx, dy];
   const turned = [30, -30].map((deg) => {
@@ -569,12 +798,14 @@ function offEdges([dx, dy]) {
   return turned[0][1] <= turned[1][1] ? turned[0] : turned[1];
 }
 
+const shaftLength = (share) => (16 + 14 * share) * pen.scale;
+
 /* An arrow with no label, centred on (x, y) pointing along (dx, dy), its weight by its share of
  * the largest flow. Returns its tip. */
 function shaft(g, [x, y], [dx, dy], share, colour) {
-  const length = 16 + 14 * share;
-  const width = 1.5 + 4 * share;
-  const head = 5 + 3 * share;
+  const length = shaftLength(share);
+  const width = (1.5 + 4 * share) * pen.scale;
+  const head = (5 + 3 * share) * pen.scale;
   const x0 = x - dx * length / 2, y0 = y - dy * length / 2;
   const x1 = x + dx * length / 2, y1 = y + dy * length / 2;
   const bx = x1 - dx * head, by = y1 - dy * head;
@@ -587,6 +818,9 @@ function shaft(g, [x, y], [dx, dy], share, colour) {
     points: [[x1, y1], [bx + px, by + py], [bx - px, by - py]].map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" "),
     fill: colour,
   }));
+  const half = head * 0.7;
+  pen.taken.push([Math.min(x0, x1) - half * Math.abs(dy), Math.min(y0, y1) - half * Math.abs(dx),
+    Math.max(x0, x1) + half * Math.abs(dy), Math.max(y0, y1) + half * Math.abs(dx)]);
   return [x1, y1];
 }
 
@@ -595,9 +829,9 @@ function arrow(g, at, dir, share, colour, text) {
   const [dx, dy] = offEdges(dir);
   const [x1, y1] = shaft(g, at, [dx, dy], share, colour);
   // the label just past the tip, its box clear of it whichever way the arrow points
-  const halfW = 0.62 * LABEL_SIZE * text.length / 2, halfH = 0.6 * LABEL_SIZE;
-  const past = 4 + Math.abs(dx) * halfW + Math.abs(dy) * halfH;
-  label(g, x1 + dx * past, y1 + dy * past + 0.35 * LABEL_SIZE, text, colour);
+  const halfW = 0.31 * pen.size * text.length, halfH = 0.6 * pen.size;
+  const past = 4 * pen.scale + Math.abs(dx) * halfW + Math.abs(dy) * halfH;
+  label(x1 + dx * past, y1 + dy * past, text, colour, at);
 }
 
 /* A flow through the floor between two rooms, one over the other: straight up or down, its label
@@ -606,21 +840,27 @@ function arrow(g, at, dir, share, colour, text) {
  * up: true or false, or null for no flow (the label alone). */
 function throughFloor(g, [x, y], side, up, share, colour, text) {
   const words = side ? `${text} ${side}` : text;
-  if (state.topDown) {
+  const halfW = 0.31 * pen.size * words.length;
+  if (drawnTopDown) {
     const mark = up === null ? "" : up ? "▲ " : "▼ ";
-    label(g, x, y + (side === "above" ? -14 : 22), mark + words, colour);
+    label(x, y + (side === "above" ? -1 : 1) * (nameHalf() + 0.7 * pen.size), mark + words, colour, [x, y]);
     return;
   }
-  // a room's name is in the middle of its floor (a room alone has none): below it
-  if (side !== "above" && !state.room) y += 22;
-  if (up === null) { label(g, x, y + 4, words, colour); return; }
+  // clear of the drawing's own labels (the room's name, say): moved down or up the least it can be
+  const halfL = shaftLength(share) / 2 + 2, halfH = 4 * pen.scale;
+  const clear = (at) => !pen.taken.some((t) => shared([x - halfH, at - halfL, x + halfH, at + halfL], t) > 0);
+  const moves = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6].map((n) => y + n * halfL / 2);
+  y = moves.find(clear) ?? y;
+  if (up === null) { label(x, y, words, colour, [x, y]); return; }
   shaft(g, [x, y], [0, up ? -1 : 1], share, colour);
-  label(g, x + 10 + 0.62 * LABEL_SIZE * words.length / 2, y + 0.35 * LABEL_SIZE, words, colour);
+  label(x + 9 * pen.scale + halfW, y, words, colour, [x, y]);
 }
 
 function glyph(g, [x, y], symbol, text, colour) {
-  g.append(svgEl("text", { x: x.toFixed(1), y: (y + 5).toFixed(1), "font-size": "15", "text-anchor": "middle" }, symbol));
-  label(g, x, y + 19, text, colour);
+  const s = pen.scale;
+  g.append(svgEl("text", { x: x.toFixed(1), y: (y + 5 * s).toFixed(1), "font-size": (15 * s).toFixed(1), "text-anchor": "middle" }, symbol));
+  pen.taken.push([x - 8 * s, y - 9 * s, x + 8 * s, y + 7 * s]);
+  label(x, y + 15 * s, text, colour, [x, y]);
 }
 
 const watts = (w) => `${fmt(Math.abs(w))} W`;
@@ -638,12 +878,14 @@ function drawOverlay(svg, key, data) {
     const floor = where.floor[pair(f.from, f.to)];
     if (floor) {
       const w = Number(f.w) || 0;
+      pen.used.add("between");
       throughFloor(g, at, floor.side, (w >= 0 ? f.to : f.from) === floor.upper, share(w), COLOURS.between, watts(w));
       continue;
     }
     const dir = at ? across(where, f.from, f.to) : null;
     if (!dir) { missed++; continue; }
     const w = Number(f.w) || 0;
+    pen.used.add("between");
     arrow(g, at, w >= 0 ? dir : [-dir[0], -dir[1]], share(w), COLOURS.between, watts(w));
   }
   for (const f of data.outside || []) {
@@ -652,6 +894,7 @@ function drawOverlay(svg, key, data) {
     const out = at && c ? unit(at[0] - c[0], at[1] - c[1]) : null;
     if (!out) { missed++; continue; }
     const w = Number(f.w) || 0;  // positive: into the room
+    pen.used.add(w >= 0 ? "gain" : "loss");
     arrow(g, at, w >= 0 ? [-out[0], -out[1]] : out, share(w), w >= 0 ? COLOURS.gain : COLOURS.loss, watts(w));
   }
   for (const f of data.heating || []) {
@@ -662,13 +905,16 @@ function drawOverlay(svg, key, data) {
     if (!points.length) { missed++; continue; }
     // shared over the room's outlets when the overlay names none
     const each = (Number(f.w) || 0) / points.length;
+    pen.used.add("heat");
     for (const p of points) glyph(g, p, "🔥", watts(each), COLOURS.heat);
   }
   for (const f of data.solar || []) {
     const c = where.room[f.room];
     if (!c) { missed++; continue; }
-    glyph(g, [c[0], c[1] - 14], "☀", watts(f.w), COLOURS.sun);
+    pen.used.add("sun");
+    glyph(g, [c[0], c[1] - 14 * pen.scale], "☀", watts(f.w), COLOURS.sun);
   }
+  placeLabels(g);
   const notes = svg.querySelector('[data-layer="notes"]');
   svg.insertBefore(g, notes);  // over the drawing, under nothing
   return missed;
@@ -731,15 +977,17 @@ function drawDelta(svg, data) {
   }
   const largest = Math.max(DELTA_MIN, ...walls.map((w) => Math.abs(w.d)));
   for (const w of walls) {
+    if (Math.abs(w.d) >= DELTA_MIN) pen.used.add(w.colour === COLOURS.between ? "between" : w.colour === COLOURS.loss ? "loss" : "gain");
     const text = `${fmt(Math.abs(w.d) * scale, 1)} ${unitName}`;
     const none = Math.abs(w.d) < DELTA_MIN;
     if (w.up !== undefined) {
       throughFloor(g, w.at, w.side, none ? null : w.up, Math.sqrt(Math.abs(w.d) / largest), none ? "#555555" : w.colour, text);
       continue;
     }
-    if (none) { label(g, w.at[0], w.at[1] + 4, text, "#555555"); continue; }
+    if (none) { label(w.at[0], w.at[1], text, "#555555", w.at); continue; }
     arrow(g, w.at, w.dir, Math.sqrt(Math.abs(w.d) / largest), w.colour, text);
   }
+  placeLabels(g);
   const notes = svg.querySelector('[data-layer="notes"]');
   svg.insertBefore(g, notes);
   return { missed, outside: data.outside != null, drawn: walls.length };
@@ -777,8 +1025,10 @@ function drawOverlays() {
   const footList = document.getElementById("footnotes");
   const statusList = document.getElementById("status-notes");
   const more = document.getElementById("more-notes");
-  if (!svg) { list.replaceChildren(); footList.replaceChildren(); statusList.replaceChildren(); more.hidden = true; return; }
+  const key = document.getElementById("key");
+  if (!svg) { key.hidden = true; list.replaceChildren(); footList.replaceChildren(); statusList.replaceChildren(); more.hidden = true; return; }
   for (const g of svg.querySelectorAll('[data-layer^="overlay-"]')) g.remove();
+  startPen(svg);
   // the three footnotes always show; the drawing's details and the notes listed in
   // details (the Details dropdown) are under it; the rest of the overlay notes show
   const footnotes = captionNotes.filter((n) => n.footnote).map((n) => n.text);
@@ -817,6 +1067,9 @@ function drawOverlays() {
       for (const n of data.notes || []) notes.push(`${o.title}: ${n}`);
     }
   }
+  key.replaceChildren(...Object.entries(KEY).filter(([k]) => pen.used.has(k)).map(([k, words]) =>
+    el("span", {}, el("i", { style: `background: ${COLOURS[k]}`, "aria-hidden": "true" }), words)));
+  key.hidden = !pen.used.size;
   footList.replaceChildren(...footnotes.map((n) => el("li", {}, n)));
   statusList.replaceChildren(...notes.map((n) => el("li", {}, n)));
   list.replaceChildren(...details.map((n) => el("li", {}, n)));
@@ -981,6 +1234,8 @@ state.delta = lab.recall("house.delta", false) === true;
 state.bigText = lab.recall("house.bigText", true) !== false;
 state.on = new Set(lab.recall("house.overlays", []));
 document.getElementById("layers").open = lab.recall("house.layersOpen", false) === true;
+startZoom();
+showZoom();
 lab.applyTheme();
 if (state.delta) startDelta();
 load().then(() => lab.subscribe((event) => overlaysChanged(event.overlays), { type: "house_structure/overlays" })

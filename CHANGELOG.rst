@@ -3,6 +3,11 @@ Changelog
 
 .. release:: unreleased
 
+  - :feature:`-` **Zoom the drawing on the House tab**, with buttons, a pinch, or Ctrl and the scroll wheel, and drag it to move it.
+  - :feature:`-` A key under the drawing says what the colours of the arrows mean (heat between rooms, going outside, coming in).
+  - :bug:`-` The labels of the temperature difference and of overlays follow **Large text**, are never too small to read on a phone, and move clear of each other and of the drawing's own labels.
+  - :bug:`-` In a Plan, arrows go straight through the walls, not at a slant.
+  - :bug:`-` When a drawing cannot be made or loaded, the House tab says why and offers to try again; it said to give the rooms their sizes.
   - :feature:`-` **Temperature difference arrows between floors point straight up or down**, and sit on the upper room's floor, in the middle of where the two rooms overlap. They were tilted, like the arrows through walls, and with the floors apart they floated half way between them. A Plan has ▲ or ▼ beside the difference. One floor now has the arrows to the rooms above and below it, as a single room does, marked "above" or "below". Overlays such as Heat flow are drawn the same way.
   - :feature:`-` **The House tab's controls are tidier**: the whole house, its floors and its detached buildings are one switch, the rooms are a list grouped by floor, and **Floors apart** is a checkbox. The layers are checkboxes in a **Layers** section, grouped as structure, labels and heat; it starts closed, and names the layers that are on. The choices made before are kept.
   - :feature:`-` **The forms are in order, and in sections**: each form starts with what the part is, where it goes and its size, and related fields are together (a room's neighbours, a basement's depth, wings, position; a window's glass and its blind; a register's duct and its outlet; the house's sky and its heating ducts). Optional sections start closed until something in them is filled in or needs correcting. The sheet's columns are grouped the same way; a sheet exported before still pastes in.
